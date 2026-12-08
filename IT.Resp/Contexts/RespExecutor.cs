@@ -142,12 +142,6 @@ namespace StackExchange.Redis
         /// <summary>Whether this executor can honour a <see cref="CancellationToken"/> once a command is sent.</summary>
         /// <remarks>
         /// <para>
-        /// <b>Asked rather than assumed</b>, exactly as <see cref="CanWritePreamble"/> is. The default is
-        /// <see langword="false"/>, which is the honest answer for anything built on the classic pipeline:
-        /// it cannot withdraw a request that has reached the socket, and cannot ignore the reply that is
-        /// coming without desynchronising every reply after it.
-        /// </para>
-        /// <para>
         /// A decorator should forward this rather than answer for itself - whether a command can be
         /// cancelled is a property of the thing that finally sends it.
         /// </para>

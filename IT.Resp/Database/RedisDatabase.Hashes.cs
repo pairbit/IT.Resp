@@ -3,24 +3,6 @@ using System.Threading.Tasks;
 
 namespace StackExchange.Redis
 {
-    /// <content>
-    /// The hash commands, where they have moved to the RESP context surface.
-    /// </content>
-    /// <remarks>
-    /// <para>
-    /// The clearest illustration so far of what the new surface costs the old one: nothing. Six
-    /// <c>HashFieldGetAndSetExpiry</c> overloads, six <c>HashFieldSetAndSetExpiry</c> overloads and four
-    /// <c>HashFieldExpire</c> overloads all land on one group method each, because
-    /// <see cref="Expiration"/> already says everything their <c>TimeSpan?</c>/<c>DateTime</c>/
-    /// <c>persist</c>/<c>keepTtl</c> parameters were spelling out between them.
-    /// </para>
-    /// <para>
-    /// <c>HashScan</c> stays in <c>RedisDatabase.Scans.cs</c>. <c>HashImport</c> is here now: it
-    /// needs its <c>PREPARE</c> injected on the connection the <c>SET</c> lands on, which is what the
-    /// preamble machinery behind <c>EVALSHA</c>/<c>SCRIPT LOAD</c> already does - see
-    /// <see cref="HashImportPrepareGate"/>.
-    /// </para>
-    /// </remarks>
     internal partial class RedisDatabase
     {
         /// <inheritdoc/>
