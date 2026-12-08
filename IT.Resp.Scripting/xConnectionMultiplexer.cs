@@ -5,7 +5,7 @@ namespace IT.Resp.Scripting;
 
 public static class xConnectionMultiplexer
 {
-    public static RedisConnection GetConnection(this ConnectionMultiplexer multiplexer)
+    public static RespConnection GetConnection(this ConnectionMultiplexer multiplexer)
     {
         ArgumentNullException.ThrowIfNull(multiplexer);
 

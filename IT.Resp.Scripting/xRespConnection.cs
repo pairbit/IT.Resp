@@ -7,10 +7,10 @@ using System.Threading.Tasks;
 
 namespace IT.Resp.Scripting;
 
-public static class xRedisConnection
+public static class xRespConnection
 {
     public static void ScriptLoad(
-        this RedisConnection connection,
+        this RespConnection connection,
         RespScript script,
         CommandFlags flags = CommandFlags.None)
     {
@@ -34,7 +34,7 @@ public static class xRedisConnection
     }
 
     public static RespPayload EvalSha(
-        this RedisConnection connection,
+        this RespConnection connection,
         RespRequestScript scriptRequest,
         CommandFlags flags = CommandFlags.None)
     {
@@ -52,7 +52,7 @@ public static class xRedisConnection
     }
 
     public static async ValueTask ScriptLoadAsync(
-        this RedisConnection connection,
+        this RespConnection connection,
         RespScript script,
         CommandFlags flags = CommandFlags.None,
         CancellationToken cancellationToken = default)
@@ -77,7 +77,7 @@ public static class xRedisConnection
     }
 
     public static async ValueTask<RespPayload> EvalShaAsync(
-        this RedisConnection connection,
+        this RespConnection connection,
         RespRequestScript scriptRequest,
         CommandFlags flags = CommandFlags.None,
         CancellationToken cancellationToken = default)

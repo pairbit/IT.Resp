@@ -9,7 +9,7 @@ namespace IT.Resp.Tests;
 public class ScriptEvalTest
 {
     private readonly static ConfigurationOptions _config;
-    private readonly static RedisConnection _connection;
+    private readonly static RespConnection _connection;
 
     static ScriptEvalTest()
     {
@@ -104,13 +104,13 @@ static class Scripts
 
     public static readonly RespScript SET = new("redis.call('SET', KEYS[1], ARGV[1])"u8);
 
-    public static void ScriptLoadAll(this RedisConnection connection)
+    public static void ScriptLoadAll(this RespConnection connection)
     {
         connection.ScriptLoad(GET);
         connection.ScriptLoad(SET);
     }
 
-    public static async Task ScriptLoadAllAsync(this RedisConnection connection)
+    public static async Task ScriptLoadAllAsync(this RespConnection connection)
     {
         await connection.ScriptLoadAsync(GET);
         await connection.ScriptLoadAsync(SET);

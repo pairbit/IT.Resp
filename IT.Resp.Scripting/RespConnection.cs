@@ -4,7 +4,7 @@ using System.Net;
 
 namespace IT.Resp;
 
-public sealed class RedisConnection
+public sealed class RespConnection
 {
     private readonly ConnectionMultiplexer _multiplexer;
     private readonly ServerEndPoint _server;
@@ -20,7 +20,7 @@ public sealed class RedisConnection
 
     public RespExecutorBase Executor => _executor;
 
-    public RedisConnection(ConnectionMultiplexer multiplexer, EndPoint endPoint)
+    public RespConnection(ConnectionMultiplexer multiplexer, EndPoint endPoint)
     {
         ArgumentNullException.ThrowIfNull(multiplexer);
         ArgumentNullException.ThrowIfNull(endPoint);
