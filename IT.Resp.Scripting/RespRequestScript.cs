@@ -30,7 +30,7 @@ public readonly struct RespRequestScript : IDisposable
 
     public void Dispose() => (Lease as IDisposable)?.Dispose();
 
-    internal RespRequestProxy GetEvalSha(int db, CommandFlags flags)
+    internal RespRequestProxy GetEvalSha(CommandFlags flags)
     {
         if (Script.IsReadOnly && Command == RedisCommand.EVALSHA)
         {
@@ -46,12 +46,12 @@ public readonly struct RespRequestScript : IDisposable
             Command = Command,
             KeyMarks = KeyMarks,
             Slot = Slot,
-            Database = db,
+            Database = 0,
             Flags = flags,
         };
     }
 
-    internal RespRequestProxy GetEval(int db, CommandFlags flags)
+    internal RespRequestProxy GetEval(CommandFlags flags)
     {
         var script = Script;
         Debug.Assert(script != null);
@@ -103,7 +103,7 @@ public readonly struct RespRequestScript : IDisposable
             Command = command,
             KeyMarks = KeyMarks,
             Slot = Slot,
-            Database = db,
+            Database = 0,
             Flags = flags,
         };
     }

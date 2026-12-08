@@ -39,15 +39,14 @@ public static class xRedisConnection
         CommandFlags flags = CommandFlags.None)
     {
         var executor = connection.Executor;
-        var db = connection.Database.Database;
-        var evalSha = scriptRequest.GetEvalSha(db, flags);
+        var evalSha = scriptRequest.GetEvalSha(flags);
         try
         {
             return executor.Send(evalSha.As());
         }
         catch (RedisServerException ex) when (ex.Kind == RedisErrorKind.NoScript)
         {
-            var eval = scriptRequest.GetEval(evalSha.Database, evalSha.Flags);
+            var eval = scriptRequest.GetEval(evalSha.Flags);
             return executor.Send(eval.As());
         }
     }
@@ -84,8 +83,7 @@ public static class xRedisConnection
         CancellationToken cancellationToken = default)
     {
         var executor = connection.Executor;
-        var db = connection.Database.Database;
-        var evalSha = scriptRequest.GetEvalSha(db, flags);
+        var evalSha = scriptRequest.GetEvalSha(flags);
         try
         {
             return await executor.SendAsync(evalSha.As(), cancellationToken).ConfigureAwait(false);
@@ -93,7 +91,7 @@ public static class xRedisConnection
         catch (RedisServerException ex) when (ex.Kind == RedisErrorKind.NoScript)
         {
             //await Task.Delay(5000);
-            var eval = scriptRequest.GetEval(evalSha.Database, evalSha.Flags);
+            var eval = scriptRequest.GetEval(evalSha.Flags);
             return await executor.SendAsync(eval.As(), cancellationToken).ConfigureAwait(false);
         }
     }

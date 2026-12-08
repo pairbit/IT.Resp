@@ -85,10 +85,10 @@ public class ScriptEvalTest
     {
         await _connection.Server.ScriptLoadAsync("redis.call('SET', KEYS[1], ARGV[1])");
 
-        await _connection.Database.Context.Scripts.EvaluateAsync("redis.call('SET', KEYS[1], ARGV[1])",
+        await _connection.Multiplexer.GetDatabase().Context.Scripts.EvaluateAsync("redis.call('SET', KEYS[1], ARGV[1])",
             [new RedisKey("key")], [new RedisValue("val")]);
 
-        using var val = await _connection.Database.Context.Scripts.EvaluateReadOnlyAsync("return redis.call('GET', KEYS[1])",
+        using var val = await _connection.Multiplexer.GetDatabase().Context.Scripts.EvaluateReadOnlyAsync("return redis.call('GET', KEYS[1])",
             [new RedisKey("key")]);
 
         Assert.That(val.Read().Is("val"), Is.True);
