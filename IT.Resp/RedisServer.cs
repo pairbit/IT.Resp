@@ -154,8 +154,9 @@ namespace StackExchange.Redis
 
         public ServerType ServerType => server.ServerType;
 
-        public ProductVariant GetProductVariant(out string version) => server.GetProductVariant(out version);
-
+        public ProductVariant ProductVariant => server.ProductVariant;
+        public string ProductVersionString => server.ProductVersionString;
+        public Version? ProductVersion => server.ProductVersion;
         public Version Version => server.Version;
 
         public RedisKey InventKey(RedisKey prefix = default)

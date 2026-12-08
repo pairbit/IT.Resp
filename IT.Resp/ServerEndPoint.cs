@@ -1,16 +1,12 @@
-﻿using System;
+﻿using Microsoft.Extensions.Logging;
+using StackExchange.Redis;
+using StackExchange.Redis.Availability;
 using System.Collections;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading;
-using System.Threading.Tasks;
-using Microsoft.Extensions.Logging;
-using StackExchange.Redis.Availability;
-using StackExchange.Redis.Caching;
 
 namespace StackExchange.Redis
 {
@@ -1071,19 +1067,31 @@ namespace StackExchange.Redis
         internal uint LatencyTicks { get; private set; } = uint.MaxValue;
 
         private ProductVariant _productVariant = ProductVariant.Redis;
-        private string _productVersion = "";
+        private string _productVersionString = "";
+        private Version? _productVersion;
 
-        internal void SetProductVariant(ProductVariant variant, string productVersion)
+        internal void SetProductVariant(ProductVariant product, string producVersionString)
         {
-            _productVariant = variant;
-            _productVersion = productVersion;
+            _productVariant = product;
+            _productVersionString = producVersionString;
+
+            var producVersionChars = producVersionString.AsSpan();
+            if (product == ProductVariant.Dragonfly)
+            {
+                //df-v1.40.1
+                const string prefix = "df-v";
+                if (producVersionChars.StartsWith(prefix))
+                {
+                    producVersionChars = producVersionChars.Slice(prefix.Length);
+                }
+            }
+            var status = Version.TryParse(producVersionChars, out _productVersion);
+
             ClearMemoized(); // variant impacts multi-DB rules for cluster
         }
 
-        internal ProductVariant GetProductVariant(out string productVersion)
-        {
-            productVersion = _productVersion;
-            return _productVariant;
-        }
+        public ProductVariant ProductVariant => _productVariant;
+        public string ProductVersionString => _productVersionString;
+        public Version? ProductVersion => _productVersion;
     }
 }

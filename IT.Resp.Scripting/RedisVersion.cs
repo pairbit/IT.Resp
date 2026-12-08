@@ -5,18 +5,18 @@ namespace IT.Resp;
 
 public readonly struct RedisVersion
 {
-    private readonly RedisConnection _connection;
+    private readonly IServer _server;
 
-    public Version Version => _connection.Version;
+    public Version Version => _server.Version;
 
-    public ProductVariant Product => _connection.Product;
+    public ProductVariant Product => _server.ProductVariant;
 
-    public Version? ProductVersion => _connection.ProductVersion;
+    public Version? ProductVersion => _server.ProductVersion;
 
-    public string ProductVersionString => _connection.ProductVersionString;
+    public string ProductVersionString => _server.ProductVersionString;
 
-    internal RedisVersion(RedisConnection connection)
+    internal RedisVersion(IServer server)
     {
-        _connection = connection ?? throw new ArgumentNullException(nameof(connection));
+        _server = server ?? throw new ArgumentNullException(nameof(server));
     }
 }

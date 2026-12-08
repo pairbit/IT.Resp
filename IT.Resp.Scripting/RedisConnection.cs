@@ -11,7 +11,6 @@ public sealed class RedisConnection
     private readonly IServer _server;
     private readonly IDatabase _database;
     private readonly RespExecutorBase _executor;
-    private Version? _productVersion;
     //private volatile int _isConnected;
     
     public ConnectionMultiplexer Multiplexer => _multiplexer;
@@ -22,20 +21,13 @@ public sealed class RedisConnection
 
     public Version Version => _server.Version;
 
-    public ProductVariant Product => _server.GetProductVariant(out _);
+    public ProductVariant Product => _server.ProductVariant;
 
-    public Version? ProductVersion => _productVersion;
+    public Version? ProductVersion => _server.ProductVersion;
 
-    public string ProductVersionString
-    {
-        get
-        {
-            _server.GetProductVariant(out var value);
-            return value;
-        }
-    }
+    public string ProductVersionString => _server.ProductVersionString;
 
-    public RedisVersion RedisVersion => new(this);
+    public RedisVersion RedisVersion => new(_server);
 
     public bool IsConnected => _server.IsConnected;
 
@@ -52,13 +44,12 @@ public sealed class RedisConnection
         _database = multiplexer.GetDatabase();
         _server = multiplexer.GetServer(endPoint);
         _executor = executor;
-        TryParseProductVersion();
 
         // _server.IsConnected ?
         //Interlocked.Exchange(ref _isConnected, multiplexer.IsConnected ? 1 : 0);
 
         //multiplexer.ConnectionFailed += ConnectionFailed;
-        multiplexer.ConnectionRestored += ConnectionRestored;
+        //multiplexer.ConnectionRestored += ConnectionRestored;
     }
 
     private void ConnectionFailed(object? sender, ConnectionFailedEventArgs e)
@@ -69,23 +60,6 @@ public sealed class RedisConnection
     private void ConnectionRestored(object? sender, ConnectionFailedEventArgs e)
     {
         //Interlocked.Exchange(ref _isConnected, 1);
-        TryParseProductVersion();
-    }
-
-    private void TryParseProductVersion()
-    {
-        var product = _server.GetProductVariant(out var producVersionString);
-        var producVersionChars = producVersionString.AsSpan();
-        if (product == ProductVariant.Dragonfly)
-        {
-            //df-v1.40.1
-            const string prefix = "df-v";
-            if (producVersionChars.StartsWith(prefix))
-            {
-                producVersionChars = producVersionChars.Slice(prefix.Length);
-            }
-        }
-        var status = Version.TryParse(producVersionChars, out _productVersion);
     }
 
     /*

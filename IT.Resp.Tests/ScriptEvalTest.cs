@@ -32,6 +32,7 @@ public class ScriptEvalTest
         Console.WriteLine($"RedisVersion: {_connection.Version}");
         Console.WriteLine($"Product: {_connection.Product}");
         Console.WriteLine($"ProductVersion: {_connection.ProductVersion}");
+        Console.WriteLine($"ProductVersionString: {_connection.ProductVersionString}");
     }
 
     [Test]
