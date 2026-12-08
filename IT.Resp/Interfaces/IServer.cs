@@ -74,11 +74,9 @@ namespace StackExchange.Redis
         /// </summary>
         Version Version { get; }
 
-        /// <summary>
-        /// Attempt to identify the specific Redis product variant and version.
-        /// </summary>
-        /// <remarks>Note that it is explicitly not assumed that the version will conform to the <see cref="Version"/> format.</remarks>
-        ProductVariant GetProductVariant(out string version);
+        public ProductVariant ProductVariant { get; }
+        public string ProductVersionString { get; }
+        public Version? ProductVersion { get; }
 
         /// <summary>
         /// The number of databases supported on this server.
@@ -510,18 +508,6 @@ namespace StackExchange.Redis
 
         /// <inheritdoc cref="ScriptLoad(string, CommandFlags)"/>
         Task<byte[]> ScriptLoadAsync(string script, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Explicitly defines a script on the server.
-        /// </summary>
-        /// <param name="script">The script to load.</param>
-        /// <param name="flags">The command flags to use.</param>
-        /// <returns>The loaded script, ready for rapid reuse based on the SHA1.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/script-load/"/></remarks>
-        LoadedLuaScript ScriptLoad(LuaScript script, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="ScriptLoad(LuaScript, CommandFlags)"/>
-        Task<LoadedLuaScript> ScriptLoadAsync(LuaScript script, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
         /// Asks the redis server to shutdown, killing all connections. Please FULLY read the notes on the <c>SHUTDOWN</c> command.

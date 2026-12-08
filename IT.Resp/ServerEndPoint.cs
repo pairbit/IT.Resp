@@ -1,16 +1,12 @@
-﻿using System;
+﻿using Microsoft.Extensions.Logging;
+using StackExchange.Redis;
+using StackExchange.Redis.Availability;
 using System.Collections;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading;
-using System.Threading.Tasks;
-using Microsoft.Extensions.Logging;
-using StackExchange.Redis.Availability;
-using StackExchange.Redis.Caching;
 
 namespace StackExchange.Redis
 {
@@ -30,7 +26,7 @@ namespace StackExchange.Redis
     /// How we came to know about a server, which decides what may retire it: "absent from the topology" only
     /// means anything if the source that would have listed it actually ran.
     /// </summary>
-    internal enum ServerProvenance
+    public enum ServerProvenance
     {
         /// <summary>Named in <see cref="ConfigurationOptions.EndPoints"/>; never pruned.</summary>
         Configured = 0,
@@ -51,7 +47,7 @@ namespace StackExchange.Redis
         Redirect,
     }
 
-    internal sealed partial class ServerEndPoint : IDisposable
+    public sealed partial class ServerEndPoint : IDisposable
     {
         internal volatile ServerEndPoint? Primary;
         internal volatile ServerEndPoint[] Replicas = Array.Empty<ServerEndPoint>();
@@ -102,12 +98,14 @@ namespace StackExchange.Redis
         }
 
         private RedisServer? _defaultServer;
-        public RedisServer GetRedisServer(object? asyncState)
+        internal RedisServer GetRedisServer(object? asyncState)
             => asyncState is null
                 ? (_defaultServer ??= new RedisServer(this, null)) // reuse and memoize
                 : new RedisServer(this, asyncState);
 
         public EndPoint EndPoint { get; }
+
+        public IServer Server => GetRedisServer(null);
 
         public ClusterConfiguration? ClusterConfiguration { get; private set; }
 
@@ -550,7 +548,7 @@ namespace StackExchange.Redis
             return node.Slots.Count == 0 ? null : node.Slots[0].From;
         }
 
-        public void SetUnselectable(UnselectableFlags flags)
+        internal void SetUnselectable(UnselectableFlags flags)
         {
             if (flags != 0)
             {
@@ -564,7 +562,7 @@ namespace StackExchange.Redis
             }
         }
 
-        public void ClearUnselectable(UnselectableFlags flags)
+        internal void ClearUnselectable(UnselectableFlags flags)
         {
             var oldFlags = unselectableReasons;
             if (oldFlags != 0)
@@ -1071,19 +1069,31 @@ namespace StackExchange.Redis
         internal uint LatencyTicks { get; private set; } = uint.MaxValue;
 
         private ProductVariant _productVariant = ProductVariant.Redis;
-        private string _productVersion = "";
+        private string _productVersionString = "";
+        private Version? _productVersion;
 
-        internal void SetProductVariant(ProductVariant variant, string productVersion)
+        internal void SetProductVariant(ProductVariant product, string producVersionString)
         {
-            _productVariant = variant;
-            _productVersion = productVersion;
+            _productVariant = product;
+            _productVersionString = producVersionString;
+
+            var producVersionChars = producVersionString.AsSpan();
+            if (product == ProductVariant.Dragonfly)
+            {
+                //df-v1.40.1
+                const string prefix = "df-v";
+                if (producVersionChars.StartsWith(prefix))
+                {
+                    producVersionChars = producVersionChars.Slice(prefix.Length);
+                }
+            }
+            var status = Version.TryParse(producVersionChars, out _productVersion);
+
             ClearMemoized(); // variant impacts multi-DB rules for cluster
         }
 
-        internal ProductVariant GetProductVariant(out string productVersion)
-        {
-            productVersion = _productVersion;
-            return _productVariant;
-        }
+        public ProductVariant ProductVariant => _productVariant;
+        public string ProductVersionString => _productVersionString;
+        public Version? ProductVersion => _productVersion;
     }
 }

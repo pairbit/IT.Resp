@@ -1,4 +1,6 @@
 <Solution>
   <Project Path="IT.Resp.Build/IT.Resp.Build.csproj" />
+  <Project Path="IT.Resp.Scripting/IT.Resp.Scripting.csproj" />
+  <Project Path="IT.Resp.Tests/IT.Resp.Tests.csproj" Id="d138915b-dd20-46d3-9504-c8de7c524202" />
   <Project Path="IT.Resp/IT.Resp.csproj" />
 </Solution>

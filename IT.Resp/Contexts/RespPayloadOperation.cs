@@ -630,6 +630,14 @@ namespace StackExchange.Redis
         /// </remarks>
         internal void Attach(in RespRequest request, CancellationToken cancellationToken, MemoryPool<byte>? pool = null)
         {
+            if (request.TryShare(out var memory, out var owner))
+            {
+                _flags = request.Flags;
+                SetRequest(memory, owner, cancellationToken);
+                Prefix = request.Prefix;
+                return;
+            }
+
             var span = request.Span;
             if (span.Length <= InlineRequestLimit)
             {
@@ -646,18 +654,7 @@ namespace StackExchange.Redis
                 return;
             }
 
-            // Shared only when no pool was configured: sharing keeps the builder's ArrayPool array alive until the
-            // write, and a caller who configured RequestBufferPool asked for that memory to be theirs. Copying costs
-            // one memcpy of a large request, and only for them; everyone else keeps the zero-copy hand-off.
-            if (pool is null && request.TryShare(out var memory, out var owner))
-            {
-                _flags = request.Flags;
-                SetRequest(memory, owner, cancellationToken);
-                Prefix = request.Prefix;
-                return;
-            }
-
-            Attach(request.Span, request.Flags, cancellationToken, request.Prefix, pool);
+            Attach(span, request.Flags, cancellationToken, request.Prefix, pool);
         }
 
         /// <summary>Begin a life for a request given as raw bytes, which are copied.</summary>

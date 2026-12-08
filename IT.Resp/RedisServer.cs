@@ -154,8 +154,9 @@ namespace StackExchange.Redis
 
         public ServerType ServerType => server.ServerType;
 
-        public ProductVariant GetProductVariant(out string version) => server.GetProductVariant(out version);
-
+        public ProductVariant ProductVariant => server.ProductVariant;
+        public string ProductVersionString => server.ProductVersionString;
+        public Version? ProductVersion => server.ProductVersion;
         public Version Version => server.Version;
 
         public RedisKey InventKey(RedisKey prefix = default)
@@ -619,16 +620,6 @@ namespace StackExchange.Redis
 
             server.AddScript(script, System.Text.Encoding.ASCII.GetBytes(hex!));
             return hash;
-        }
-
-        public LoadedLuaScript ScriptLoad(LuaScript script, CommandFlags flags = CommandFlags.None)
-        {
-            return script.Load(this, flags);
-        }
-
-        public Task<LoadedLuaScript> ScriptLoadAsync(LuaScript script, CommandFlags flags = CommandFlags.None)
-        {
-            return script.LoadAsync(this, flags);
         }
 
         public void Shutdown(ShutdownMode shutdownMode = ShutdownMode.Default, CommandFlags flags = CommandFlags.None)

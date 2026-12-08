@@ -1,0 +1,19 @@
+﻿using StackExchange.Redis;
+using System;
+
+namespace IT.Resp.Scripting;
+
+public static class xConnectionMultiplexer
+{
+    public static RespConnection GetConnection(this ConnectionMultiplexer multiplexer)
+    {
+        ArgumentNullException.ThrowIfNull(multiplexer);
+
+        var endPoints = multiplexer.GetEndPoints(true);
+        if (endPoints.Length == 0) throw new ArgumentException("endpoints is empty.");
+        if (endPoints.Length > 1) throw new NotSupportedException("Multiple endpoints are not supported.");
+
+        var endPoint = endPoints[0];
+        return new(multiplexer, endPoint);
+    }
+}

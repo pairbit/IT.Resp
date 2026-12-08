@@ -1162,7 +1162,7 @@ namespace StackExchange.Redis
         /// </remarks>
         private static async Task DiscoverProductAsync(RespDatabaseContext context, ServerEndPoint server)
         {
-            _ = server.GetProductVariant(out var described);
+            var described = server.ProductVersionString;
             if (!string.IsNullOrEmpty(described)) return;
             if (!context.Raw.CommandMap.IsAvailable(RedisCommand.INFO)) return;
 

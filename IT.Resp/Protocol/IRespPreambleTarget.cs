@@ -19,7 +19,7 @@
     /// preambles that were not needed or skip ones that were.
     /// </para>
     /// </remarks>
-    internal interface IRespPreambleTarget
+    public interface IRespPreambleTarget
     {
         /// <summary>The server this connection reaches, for beliefs that are server-wide.</summary>
         /// <remarks>

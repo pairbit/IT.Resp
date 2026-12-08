@@ -1,0 +1,36 @@
+﻿using StackExchange.Redis;
+using System;
+using System.Net;
+
+namespace IT.Resp;
+
+public sealed class RespConnection
+{
+    private readonly ConnectionMultiplexer _multiplexer;
+    private readonly ServerEndPoint _server;
+    private readonly RespExecutorBase _executor;
+
+    public ConnectionMultiplexer Multiplexer => _multiplexer;
+
+    public IServer Server => _server.Server;
+
+    public RespVersion Version => new(_server);
+
+    public bool IsConnected => _server.IsConnected;
+
+    public RespExecutorBase Executor => _executor;
+
+    public RespConnection(ConnectionMultiplexer multiplexer, EndPoint endPoint)
+    {
+        ArgumentNullException.ThrowIfNull(multiplexer);
+        ArgumentNullException.ThrowIfNull(endPoint);
+        
+        var executor = multiplexer.Connections.Endpoint(endPoint);
+
+        //RespEndpointExecutor.DeleteSelector(executor);
+
+        _multiplexer = multiplexer;
+        _server = multiplexer.GetServerEndPoint(endPoint);
+        _executor = executor;
+    }
+}

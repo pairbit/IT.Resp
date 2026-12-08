@@ -1730,29 +1730,6 @@ namespace StackExchange.Redis
         RedisResult ScriptEvaluate(byte[] hash, RedisKey[]? keys = null, RedisValue[]? values = null, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
-        /// Execute a lua script against the server, using previously prepared script.
-        /// Named parameters, if any, are provided by the `parameters` object.
-        /// </summary>
-        /// <param name="script">The script to execute.</param>
-        /// <param name="parameters">The parameters to pass to the script.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>A dynamic representation of the script's result.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/eval"/></remarks>
-        RedisResult ScriptEvaluate(LuaScript script, object? parameters = null, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Execute a lua script against the server, using previously prepared and loaded script.
-        /// This method sends only the SHA1 hash of the lua script to Redis.
-        /// Named parameters, if any, are provided by the `parameters` object.
-        /// </summary>
-        /// <param name="script">The already-loaded script to execute.</param>
-        /// <param name="parameters">The parameters to pass to the script.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>A dynamic representation of the script's result.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/eval"/></remarks>
-        RedisResult ScriptEvaluate(LoadedLuaScript script, object? parameters = null, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// Read-only variant of the EVAL command that cannot execute commands that modify data, Execute a Lua script against the server.
         /// </summary>
         /// <param name="script">The script to execute.</param>

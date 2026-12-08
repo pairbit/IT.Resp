@@ -34,7 +34,7 @@ namespace StackExchange.Redis
     /// more about what this library must do than any test written alongside the spike.
     /// </para>
     /// </remarks>
-    internal sealed class RespConnectionManager : IAsyncDisposable
+    public sealed class RespConnectionManager : IAsyncDisposable
     {
         private readonly ConnectionMultiplexer _multiplexer;
         private readonly RespTopology _topology;
@@ -903,7 +903,7 @@ namespace StackExchange.Redis
         internal RespExecutorBase ServerExecutor(EndPoint endpoint) => Endpoint(endpoint).WithDatabase(-1);
 
         /// <summary>The one executor that owns this endpoint's connection.</summary>
-        private RespEndpointExecutor Endpoint(EndPoint endpoint)
+        public RespEndpointExecutor Endpoint(EndPoint endpoint)
             => _endpoints.TryGetValue(endpoint, out var existing)
                 ? existing
                 : _endpoints.GetOrAdd(endpoint, Create(_defaultDatabase, endpoint));

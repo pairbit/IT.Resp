@@ -4,7 +4,7 @@ using RESPite;
 namespace StackExchange.Redis;
 
 // ReSharper disable InconsistentNaming
-internal enum RedisCommand
+public enum RedisCommand
 {
     [AsciiHash("")] // not a command; must be first for "zero reasons"
     NONE,

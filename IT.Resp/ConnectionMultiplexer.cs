@@ -1559,7 +1559,7 @@ namespace StackExchange.Redis
         /// locking: it holds nothing until something sends through it, so the one that does not win has
         /// nothing to release.
         /// </remarks>
-        internal RespConnectionManager Connections
+        public RespConnectionManager Connections
         {
             get
             {
@@ -1690,6 +1690,15 @@ namespace StackExchange.Redis
             }
             var server = TryResolveServerEndPoint(endpoint) ?? throw new ArgumentException("The specified endpoint is not defined", nameof(endpoint));
             return server.GetRedisServer(asyncState);
+        }
+
+        public ServerEndPoint GetServerEndPoint(EndPoint? endpoint)
+        {
+            if (!RawConfig.Proxy.SupportsServerApi())
+            {
+                throw new NotSupportedException($"The server API is not available via {RawConfig.Proxy}");
+            }
+            return TryResolveServerEndPoint(endpoint ?? throw new ArgumentNullException(nameof(endpoint))) ?? throw new ArgumentException("The specified endpoint is not defined", nameof(endpoint));
         }
 
         /// <inheritdoc cref="IConnectionMultiplexer.GetServer(RedisKey, object, CommandFlags)"/>
