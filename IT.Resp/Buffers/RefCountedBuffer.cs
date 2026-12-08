@@ -35,7 +35,7 @@ internal interface IBufferPoolProvider
 /// A counted claim on a region of a buffer owned by someone else. Disposing <see cref="Owner"/> releases
 /// the claim; the payload lives at <see cref="Offset"/>/<see cref="Length"/> within the owner's memory.
 /// </summary>
-internal readonly struct PayloadReservation(IMemoryOwner<byte> owner, int offset, int length)
+public readonly struct PayloadReservation(IMemoryOwner<byte> owner, int offset, int length)
 {
     public IMemoryOwner<byte> Owner { get; } = owner;
     public int Offset { get; } = offset;
@@ -55,7 +55,7 @@ internal readonly struct PayloadReservation(IMemoryOwner<byte> owner, int offset
 /// publicly reachable <c>Dispose</c> unambiguously means "release one reference" - there is no second
 /// disposal concept to confuse it with.
 /// </remarks>
-internal sealed class RefCountedBuffer : MemoryManager<byte>, IPayloadReservationProvider, IBufferPoolProvider
+public sealed class RefCountedBuffer : MemoryManager<byte>, IPayloadReservationProvider, IBufferPoolProvider
 {
     // a byte[] from ArrayPool<byte>.Shared, or an IMemoryOwner<byte> from a custom pool; null once dead
     private object? _buffer;
@@ -64,7 +64,7 @@ internal sealed class RefCountedBuffer : MemoryManager<byte>, IPayloadReservatio
     private readonly MemoryPool<byte>? _pool;
     private int _refCount = 1;
 
-    private RefCountedBuffer(object buffer, int length, bool noReturn, MemoryPool<byte>? pool)
+    public RefCountedBuffer(object buffer, int length, bool noReturn, MemoryPool<byte>? pool)
     {
         _buffer = buffer;
         _length = length;
