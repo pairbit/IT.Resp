@@ -605,12 +605,6 @@ namespace StackExchange.Redis
         /// </remarks>
         protected override void OnRecyclable() => Return(this);
 
-        /// <summary>The operation's own request buffer, kept across pooled lives; see <see cref="Attach(in RespRequest, CancellationToken, MemoryPool{byte})"/>.</summary>
-        private byte[]? _requestBuffer;
-
-        /// <summary>Requests up to this size are copied into the operation; larger ones share the caller's buffer.</summary>
-        private const int InlineRequestLimit = 512;
-
         /// <summary>Attach a rendered request: copied into the operation's own buffer when small, shared when large.</summary>
         /// <remarks>
         /// <para>
@@ -630,26 +624,7 @@ namespace StackExchange.Redis
         /// </remarks>
         internal void Attach(in RespRequest request, CancellationToken cancellationToken, MemoryPool<byte>? pool = null)
         {
-            var span = request.Span;
-            if (span.Length <= InlineRequestLimit)
-            {
-                var buffer = _requestBuffer;
-                if (buffer is null || buffer.Length < span.Length)
-                {
-                    _requestBuffer = buffer = new byte[(span.Length + 63) & ~63];
-                }
-
-                span.CopyTo(buffer);
-                _flags = request.Flags;
-                SetRequest(new ReadOnlyMemory<byte>(buffer, 0, span.Length), owner: null, cancellationToken);
-                Prefix = request.Prefix;
-                return;
-            }
-
-            // Shared only when no pool was configured: sharing keeps the builder's ArrayPool array alive until the
-            // write, and a caller who configured RequestBufferPool asked for that memory to be theirs. Copying costs
-            // one memcpy of a large request, and only for them; everyone else keeps the zero-copy hand-off.
-            if (pool is null && request.TryShare(out var memory, out var owner))
+            if (request.TryShare(out var memory, out var owner))
             {
                 _flags = request.Flags;
                 SetRequest(memory, owner, cancellationToken);
