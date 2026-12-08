@@ -105,22 +105,6 @@ internal partial class RedisDatabase
     public Task<RedisResult> ScriptEvaluateReadOnlyAsync(byte[] hash, RedisKey[]? keys = null, RedisValue[]? values = null, CommandFlags flags = CommandFlags.None)
         => EvalHash(_inner, hash, keys, values, readOnly: true, flags).AsTask(AsyncState, flags);
 
-    /// <inheritdoc/>
-    public RedisResult ScriptEvaluate(LuaScript script, object? parameters = null, CommandFlags flags = CommandFlags.None)
-        => script.Evaluate(ScriptTarget(out var prefix), parameters, prefix, flags);
-
-    /// <inheritdoc/>
-    public Task<RedisResult> ScriptEvaluateAsync(LuaScript script, object? parameters = null, CommandFlags flags = CommandFlags.None)
-        => script.EvaluateAsync(ScriptTarget(out var prefix), parameters, prefix, flags);
-
-    /// <inheritdoc/>
-    public RedisResult ScriptEvaluate(LoadedLuaScript script, object? parameters = null, CommandFlags flags = CommandFlags.None)
-        => script.Evaluate(ScriptTarget(out var prefix), parameters, prefix, flags);
-
-    /// <inheritdoc/>
-    public Task<RedisResult> ScriptEvaluateAsync(LoadedLuaScript script, object? parameters = null, CommandFlags flags = CommandFlags.None)
-        => script.EvaluateAsync(ScriptTarget(out var prefix), parameters, prefix, flags);
-
     /// <summary>
     /// Where a <see cref="LuaScript"/> evaluation should be sent from, and the key prefix its parameter
     /// extraction must apply.

@@ -621,16 +621,6 @@ namespace StackExchange.Redis
             return hash;
         }
 
-        public LoadedLuaScript ScriptLoad(LuaScript script, CommandFlags flags = CommandFlags.None)
-        {
-            return script.Load(this, flags);
-        }
-
-        public Task<LoadedLuaScript> ScriptLoadAsync(LuaScript script, CommandFlags flags = CommandFlags.None)
-        {
-            return script.LoadAsync(this, flags);
-        }
-
         public void Shutdown(ShutdownMode shutdownMode = ShutdownMode.Default, CommandFlags flags = CommandFlags.None)
         {
             try

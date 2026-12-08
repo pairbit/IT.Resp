@@ -512,18 +512,6 @@ namespace StackExchange.Redis
         Task<byte[]> ScriptLoadAsync(string script, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
-        /// Explicitly defines a script on the server.
-        /// </summary>
-        /// <param name="script">The script to load.</param>
-        /// <param name="flags">The command flags to use.</param>
-        /// <returns>The loaded script, ready for rapid reuse based on the SHA1.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/script-load/"/></remarks>
-        LoadedLuaScript ScriptLoad(LuaScript script, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="ScriptLoad(LuaScript, CommandFlags)"/>
-        Task<LoadedLuaScript> ScriptLoadAsync(LuaScript script, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// Asks the redis server to shutdown, killing all connections. Please FULLY read the notes on the <c>SHUTDOWN</c> command.
         /// </summary>
         /// <param name="shutdownMode">The mode of the shutdown.</param>
