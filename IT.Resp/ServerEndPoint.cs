@@ -53,8 +53,6 @@ namespace StackExchange.Redis
         internal volatile ServerEndPoint[] Replicas = Array.Empty<ServerEndPoint>();
         private static readonly Regex nameSanitizer = new Regex("[^!-~]+", RegexOptions.Compiled);
 
-        private readonly Hashtable knownScripts = new Hashtable(StringComparer.Ordinal);
-
         private int databases, writeEverySeconds;
         private bool isDisposed, replicaReadOnly, isReplica, allowReplicaWrites;
         private bool? supportsDatabases, supportsPrimaryWrites;
@@ -608,28 +606,6 @@ namespace StackExchange.Redis
 
         public override string ToString() => Format.ToString(EndPoint);
 
-        /// <summary>Whether this endpoint is believed to already hold <paramref name="script"/>.</summary>
-        /// <remarks>
-        /// The belief is <b>soft</b>, and safely so in both directions: believing wrongly that it is held
-        /// costs a <c>NOSCRIPT</c> and a retry, and believing wrongly that it is not costs a redundant
-        /// <c>SCRIPT LOAD</c>, which is idempotent. So it needs no careful invalidation beyond the
-        /// <c>RunId</c> check and <see cref="FlushScriptCache"/> that already exist.
-        /// <para>
-        /// Unlike <see cref="GetScriptHash"/> this has no side effect: that one adopts a hash it was handed
-        /// as an <c>EVALSHA</c> argument, which is a write, and is the wrong question to ask when all you
-        /// want to know is whether a preamble can be skipped.
-        /// </para>
-        /// </remarks>
-        internal bool IsScriptLoaded(string script) => knownScripts[script] is not null;
-
-        internal void AddScript(string script, byte[] hash)
-        {
-            lock (knownScripts)
-            {
-                knownScripts[script] = hash;
-            }
-        }
-
         /// <summary>
         /// Whether <c>HELLO</c> has told us our replication role (and server mode) on the current connection.
         /// </summary>
@@ -644,14 +620,6 @@ namespace StackExchange.Redis
         internal uint NextReplicaOffset()
             => (uint)Interlocked.Increment(ref _nextReplicaOffset);
 
-        internal void FlushScriptCache()
-        {
-            lock (knownScripts)
-            {
-                knownScripts.Clear();
-            }
-        }
-
         private string? runId;
         internal string? RunId
         {
@@ -661,17 +629,7 @@ namespace StackExchange.Redis
             }
             set
             {
-                // We only care about changes
-                if (value != runId)
-                {
-                    // If we had an old run-id, and it has changed, then the server has been restarted
-                    // ...which means the script cache is toast
-                    if (runId != null)
-                    {
-                        FlushScriptCache();
-                    }
-                    runId = value;
-                }
+                runId = value;
             }
         }
 
@@ -703,21 +661,6 @@ namespace StackExchange.Redis
             if (core is null) sb.Append(" n/a");
             else core.AppendProfile(EndPoint, ConnectionType.Subscription, sb);
             return sb.ToString();
-        }
-
-        internal byte[]? GetScriptHash(string script, RedisCommand command)
-        {
-            var found = (byte[]?)knownScripts[script];
-            if (found == null && (command == RedisCommand.EVALSHA || command == RedisCommand.EVALSHA_RO))
-            {
-                // The script provided is a hex SHA - store and re-use the ASCii for that
-                found = Encoding.ASCII.GetBytes(script);
-                lock (knownScripts)
-                {
-                    knownScripts[script] = found;
-                }
-            }
-            return found;
         }
 
         /// <summary>
