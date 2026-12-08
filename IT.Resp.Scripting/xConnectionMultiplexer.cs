@@ -18,8 +18,6 @@ public static class xConnectionMultiplexer
 
         var endpointExecutor = connectionManager.Endpoint(endPoint);
 
-        //RespEndpointExecutor.DeleteRequestBufferPool(executor);
-
         //RespEndpointExecutor.DeleteSelector(executor);
 
         return new(multiplexer, endPoint, endpointExecutor);
