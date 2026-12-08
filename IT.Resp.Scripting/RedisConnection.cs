@@ -14,15 +14,7 @@ public sealed class RedisConnection
 
     public IServer Server => _server.Server;
 
-    public Version Version => _server.Version;
-
-    public ProductVariant Product => _server.ProductVariant;
-
-    public Version? ProductVersion => _server.ProductVersion;
-
-    public string ProductVersionString => _server.ProductVersionString;
-
-    public RespVersion FullVersion => new(_server);
+    public RespVersion Version => new(_server);
 
     public bool IsConnected => _server.IsConnected;
 

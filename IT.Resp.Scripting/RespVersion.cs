@@ -9,6 +9,8 @@ public readonly struct RespVersion
 
     public Version Version => _server.Version;
 
+    public RedisFeatures Features => _server.GetFeatures();
+
     public ProductVariant Product => _server.ProductVariant;
 
     public Version? ProductVersion => _server.ProductVersion;

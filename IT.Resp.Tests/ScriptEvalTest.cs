@@ -29,10 +29,11 @@ public class ScriptEvalTest
     [Test]
     public void Info()
     {
-        Console.WriteLine($"RedisVersion: {_connection.Version}");
-        Console.WriteLine($"Product: {_connection.Product}");
-        Console.WriteLine($"ProductVersion: {_connection.ProductVersion}");
-        Console.WriteLine($"ProductVersionString: {_connection.ProductVersionString}");
+        var version = _connection.Version;
+        Console.WriteLine($"Version: {version.Version}");
+        Console.WriteLine($"Product: {version.Product}");
+        Console.WriteLine($"ProductVersion: {version.ProductVersion}");
+        Console.WriteLine($"ProductVersionString: {version.ProductVersionString}");
     }
 
     [Test]
@@ -48,13 +49,13 @@ public class ScriptEvalTest
         _connection.ScriptLoadAll();
         _connection.Server.Context.Blocking().Scripts.FlushAsync();
 
-        using var setReq = Scripts.SET.EvalShaFromKeyValue(_connection.FullVersion, "mykey"u8, "myval"u8, _config.RequestBufferPool);
+        using var setReq = Scripts.SET.EvalShaFromKeyValue(_connection.Version, "mykey"u8, "myval"u8, _config.RequestBufferPool);
         using var setRes = _connection.EvalSha(setReq);
         var reader = setRes.GetReader();
         reader.MoveNext();
         Console.WriteLine(reader.ReadString());
 
-        using var getReq = Scripts.GET.EvalShaFromKey(_connection.FullVersion, "mykey"u8, _config.RequestBufferPool);
+        using var getReq = Scripts.GET.EvalShaFromKey(_connection.Version, "mykey"u8, _config.RequestBufferPool);
         using var getRes = _connection.EvalSha(getReq);
         reader = getRes.GetReader();
         reader.MoveNext();
@@ -67,13 +68,13 @@ public class ScriptEvalTest
         await _connection.ScriptLoadAllAsync();
         await _connection.Server.Context.Scripts.FlushAsync();
 
-        using var setReq = Scripts.SET.EvalShaFromKeyValue(_connection.FullVersion, "mykey"u8, "myval"u8, _config.RequestBufferPool);
+        using var setReq = Scripts.SET.EvalShaFromKeyValue(_connection.Version, "mykey"u8, "myval"u8, _config.RequestBufferPool);
         using var setRes = await _connection.EvalShaAsync(setReq);
         var reader = setRes.GetReader();
         reader.MoveNext();
         Console.WriteLine(reader.ReadString());
 
-        using var getReq = Scripts.GET.EvalShaFromKey(_connection.FullVersion, "mykey"u8, _config.RequestBufferPool);
+        using var getReq = Scripts.GET.EvalShaFromKey(_connection.Version, "mykey"u8, _config.RequestBufferPool);
         using var getRes = await _connection.EvalShaAsync(getReq);
         reader = getRes.GetReader();
         reader.MoveNext();
