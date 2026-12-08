@@ -27,24 +27,6 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="IDatabase.DebugObject(RedisKey, CommandFlags)"/>"
         Task<RedisValue> DebugObjectAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="IDatabase.HyperLogLogAdd(RedisKey, RedisValue, CommandFlags)"/>
-        Task<bool> HyperLogLogAddAsync(RedisKey key, RedisValue value, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.HyperLogLogAdd(RedisKey, RedisValue[], CommandFlags)"/>
-        Task<bool> HyperLogLogAddAsync(RedisKey key, RedisValue[] values, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.HyperLogLogLength(RedisKey, CommandFlags)"/>
-        Task<long> HyperLogLogLengthAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.HyperLogLogLength(RedisKey[], CommandFlags)"/>
-        Task<long> HyperLogLogLengthAsync(RedisKey[] keys, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.HyperLogLogMerge(RedisKey, RedisKey, RedisKey, CommandFlags)"/>
-        Task HyperLogLogMergeAsync(RedisKey destination, RedisKey first, RedisKey second, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.HyperLogLogMerge(RedisKey, RedisKey[], CommandFlags)"/>
-        Task HyperLogLogMergeAsync(RedisKey destination, RedisKey[] sourceKeys, CommandFlags flags = CommandFlags.None);
-
         /// <inheritdoc cref="IDatabase.IdentifyEndpoint(RedisKey, CommandFlags)"/>
         Task<EndPoint?> IdentifyEndpointAsync(RedisKey key = default, CommandFlags flags = CommandFlags.None);
 

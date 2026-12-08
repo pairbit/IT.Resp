@@ -42,63 +42,6 @@ namespace StackExchange.Redis
         RedisValue DebugObject(RedisKey key, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
-        /// Adds the element to the HyperLogLog data structure stored at the variable name specified as first argument.
-        /// </summary>
-        /// <param name="key">The key of the hyperloglog.</param>
-        /// <param name="value">The value to add.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if at least 1 HyperLogLog internal register was altered, <see langword="false"/> otherwise.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/pfadd"/></remarks>
-        bool HyperLogLogAdd(RedisKey key, RedisValue value, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Adds all the element arguments to the HyperLogLog data structure stored at the variable name specified as first argument.
-        /// </summary>
-        /// <param name="key">The key of the hyperloglog.</param>
-        /// <param name="values">The values to add.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if at least 1 HyperLogLog internal register was altered, <see langword="false"/> otherwise.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/pfadd"/></remarks>
-        bool HyperLogLogAdd(RedisKey key, RedisValue[] values, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Returns the approximated cardinality computed by the HyperLogLog data structure stored at the specified variable, or 0 if the variable does not exist.
-        /// </summary>
-        /// <param name="key">The key of the hyperloglog.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The approximated number of unique elements observed via HyperLogLogAdd.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/pfcount"/></remarks>
-        long HyperLogLogLength(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Returns the approximated cardinality of the union of the HyperLogLogs passed, by internally merging the HyperLogLogs stored at the provided keys into a temporary hyperLogLog, or 0 if the variable does not exist.
-        /// </summary>
-        /// <param name="keys">The keys of the hyperloglogs.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The approximated number of unique elements observed via HyperLogLogAdd.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/pfcount"/></remarks>
-        long HyperLogLogLength(RedisKey[] keys, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Merge multiple HyperLogLog values into a unique value that will approximate the cardinality of the union of the observed Sets of the source HyperLogLog structures.
-        /// </summary>
-        /// <param name="destination">The key of the merged hyperloglog.</param>
-        /// <param name="first">The key of the first hyperloglog to merge.</param>
-        /// <param name="second">The key of the second hyperloglog to merge.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <remarks><seealso href="https://redis.io/commands/pfmerge"/></remarks>
-        void HyperLogLogMerge(RedisKey destination, RedisKey first, RedisKey second, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Merge multiple HyperLogLog values into a unique value that will approximate the cardinality of the union of the observed Sets of the source HyperLogLog structures.
-        /// </summary>
-        /// <param name="destination">The key of the merged hyperloglog.</param>
-        /// <param name="sourceKeys">The keys of the hyperloglogs to merge.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <remarks><seealso href="https://redis.io/commands/pfmerge"/></remarks>
-        void HyperLogLogMerge(RedisKey destination, RedisKey[] sourceKeys, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// Indicate exactly which redis server we are talking to.
         /// </summary>
         /// <param name="key">The key to check.</param>
