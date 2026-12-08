@@ -1559,7 +1559,7 @@ namespace StackExchange.Redis
         /// locking: it holds nothing until something sends through it, so the one that does not win has
         /// nothing to release.
         /// </remarks>
-        internal RespConnectionManager Connections
+        public RespConnectionManager Connections
         {
             get
             {
