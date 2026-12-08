@@ -9,20 +9,6 @@ using RESPite;
 // ReSharper disable once CheckNamespace
 namespace StackExchange.Redis
 {
-    /// <summary>
-    /// Describes functionality that is common to both standalone redis servers and redis clusters.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Carries <see cref="IRespKeyspaceTarget"/></b>, which is what lets a batch or a
-    /// transaction offer the command groups by name - <c>tran.Strings.SetAsync(...)</c> - rather than only
-    /// through a cast. That makes <c>Context</c> a required member for anyone implementing this interface,
-    /// including mocks and wrappers, and it is a deliberate break: adding to this family has historically
-    /// been the only way to add functionality here, which is precisely the problem the context surface
-    /// exists to end. Every addition after this one is an extension member on the context, so this is
-    /// meant to be the last time.
-    /// </para>
-    /// </remarks>
     public partial interface IDatabaseAsync : IRedisAsync, IRespKeyspaceTarget
     {
         /// <inheritdoc cref="IDatabase.Database" />
@@ -404,25 +390,6 @@ namespace StackExchange.Redis
 
         /// <inheritdoc cref="IDatabase.ExecuteResp(string, ReadOnlyMemory{RedisKeyOrValue}, CommandFlags)"/>
         Task<RespResult> ExecuteRespAsync(string command, ReadOnlyMemory<RedisKeyOrValue> args, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.ScriptEvaluateResp(string, ReadOnlyMemory{RedisKey}, ReadOnlyMemory{RedisValue}, CommandFlags)"/>
-        Task<RespResult> ScriptEvaluateRespAsync(string script, ReadOnlyMemory<RedisKey> keys, ReadOnlyMemory<RedisValue> values, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.ScriptEvaluate(string, RedisKey[], RedisValue[], CommandFlags)"/>
-        Task<RedisResult> ScriptEvaluateAsync(string script, RedisKey[]? keys = null, RedisValue[]? values = null, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.ScriptEvaluate(byte[], RedisKey[], RedisValue[], CommandFlags)"/>
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        Task<RedisResult> ScriptEvaluateAsync(byte[] hash, RedisKey[]? keys = null, RedisValue[]? values = null, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.ScriptEvaluateReadOnly(string, RedisKey[], RedisValue[], CommandFlags)"/>
-        Task<RedisResult> ScriptEvaluateReadOnlyAsync(string script, RedisKey[]? keys = null, RedisValue[]? values = null, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.ScriptEvaluateReadOnly(byte[], RedisKey[], RedisValue[], CommandFlags)"/>
-        Task<RedisResult> ScriptEvaluateReadOnlyAsync(byte[] hash, RedisKey[]? keys = null, RedisValue[]? values = null, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.ScriptEvaluateReadOnlyResp(string, ReadOnlyMemory{RedisKey}, ReadOnlyMemory{RedisValue}, CommandFlags)"/>
-        Task<RespResult> ScriptEvaluateReadOnlyRespAsync(string script, ReadOnlyMemory<RedisKey> keys, ReadOnlyMemory<RedisValue> values, CommandFlags flags = CommandFlags.None);
 
         /// <inheritdoc cref="IDatabase.SetAdd(RedisKey, RedisValue, CommandFlags)"/>
         Task<bool> SetAddAsync(RedisKey key, RedisValue value, CommandFlags flags = CommandFlags.None);
