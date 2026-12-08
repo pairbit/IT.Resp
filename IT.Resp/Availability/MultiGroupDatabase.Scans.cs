@@ -30,9 +30,6 @@ internal sealed partial class MultiGroupDatabase
     public override IEnumerable<SortedSetEntry> SortedSetScan(RedisKey key, RedisValue pattern = default, int pageSize = RedisBase.CursorUtils.DefaultLibraryPageSize, long cursor = RedisBase.CursorUtils.Origin, int pageOffset = 0, CommandFlags flags = CommandFlags.None)
         => GetActiveDatabase().SortedSetScan(key, pattern, pageSize, cursor, pageOffset, flags);
 
-    public override IEnumerable<RedisValue> VectorSetRangeEnumerate(RedisKey key, RedisValue start = default, RedisValue end = default, long count = 100, Exclude exclude = Exclude.None, CommandFlags flags = CommandFlags.None)
-        => GetActiveDatabase().VectorSetRangeEnumerate(key, start, end, count, exclude, flags);
-
     public override IAsyncEnumerable<HashEntry> HashScanAsync(RedisKey key, RedisValue pattern = default, int pageSize = RedisBase.CursorUtils.DefaultLibraryPageSize, long cursor = RedisBase.CursorUtils.Origin, int pageOffset = 0, CommandFlags flags = CommandFlags.None)
         => GetActiveDatabase().HashScanAsync(key, pattern, pageSize, cursor, pageOffset, flags);
 
@@ -44,7 +41,4 @@ internal sealed partial class MultiGroupDatabase
 
     public override IAsyncEnumerable<SortedSetEntry> SortedSetScanAsync(RedisKey key, RedisValue pattern = default, int pageSize = RedisBase.CursorUtils.DefaultLibraryPageSize, long cursor = RedisBase.CursorUtils.Origin, int pageOffset = 0, CommandFlags flags = CommandFlags.None)
         => GetActiveDatabase().SortedSetScanAsync(key, pattern, pageSize, cursor, pageOffset, flags);
-
-    public override IAsyncEnumerable<RedisValue> VectorSetRangeEnumerateAsync(RedisKey key, RedisValue start = default, RedisValue end = default, long count = 100, Exclude exclude = Exclude.None, CommandFlags flags = CommandFlags.None)
-        => GetActiveDatabase().VectorSetRangeEnumerateAsync(key, start, end, count, exclude, flags);
 }

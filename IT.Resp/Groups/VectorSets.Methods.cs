@@ -193,15 +193,6 @@ public static partial class VectorSets
         return sets.Context.SendAsync(ref cmd, flags, LinkHandler.ScoredLease, cancellationToken);
     }
 
-    /// <summary>VINFO: what the index says about itself.</summary>
-    /// <param name="sets">The vector-set command group.</param>
-    /// <param name="key">The key to read.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<VectorSetInfo?> InfoAsync(this RespVectorSets sets, RedisKey key, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => sets.Context.SendAsync(
-            $"{RedisCommand.VINFO}{key}", flags, InfoHandler.Instance, cancellationToken: cancellationToken);
-
     /// <summary>VRANGE: members in lexicographic order, between two bounds.</summary>
     /// <param name="sets">The vector-set command group.</param>
     /// <param name="key">The key to read.</param>
@@ -644,15 +635,6 @@ public static partial class VectorSets
         // FlattenedLeaseProcessor answered it - callers there have never had to null-check
         Lease<VectorSetLink>? IRespHandler<Lease<VectorSetLink>?>.Parse(ref RespReader reader)
             => CopyOut(ReadFlattened(ref reader, 2, static (ref RespReader r) => VectorSetLink.Read(ref r))) ?? Lease<VectorSetLink>.Empty;
-    }
-
-    /// <summary>VINFO: an attribute map, read through the type that carries the field names.</summary>
-    private sealed class InfoHandler : IRespHandler<VectorSetInfo?>
-    {
-        internal static readonly InfoHandler Instance = new();
-
-        public VectorSetInfo? Parse(ref RespReader reader)
-            => VectorSetInfo.TryRead(ref reader, out var info) ? info : null;
     }
 
     /// <summary>
