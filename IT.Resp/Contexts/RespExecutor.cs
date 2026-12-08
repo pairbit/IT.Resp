@@ -377,15 +377,6 @@ namespace StackExchange.Redis
         internal virtual ValueTask<bool> PrepareRunAsync()
             => new(true);
 
-        /// <summary>Write a run of operations contiguously, as a batch.</summary>
-        /// <param name="operations">The operations, in the order they should reach the server.</param>
-        /// <returns>Whether this executor took them on.</returns>
-        /// <remarks>
-        /// Returns nothing but a bool, because there is nothing to return: each operation is its own
-        /// completion and the callers already hold their handles.
-        /// </remarks>
-        internal virtual bool TrySendBatch(List<QueuedOperation> operations) => false;
-
         /// <summary>Send a preamble on its own, awaiting it, when it could not be paired with its request.</summary>
         /// <param name="preamble">The preamble frame.</param>
         /// <param name="gate">The condition the preamble establishes, to be told if it succeeds.</param>

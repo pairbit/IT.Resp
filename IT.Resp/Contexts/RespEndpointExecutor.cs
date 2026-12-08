@@ -1190,46 +1190,6 @@ namespace StackExchange.Redis
         internal override bool CanWriteTransactions => true;
 
         /// <inheritdoc/>
-        /// <remarks>
-        /// <b>Declined when there is no live connection</b>, for the same reason <c>ASKING</c> is: a
-        /// backlog drains one operation at a time, which is exactly the adjacency a batch is asking for.
-        /// A batch that cannot be written contiguously is not a batch, so saying no is better than
-        /// quietly issuing it as a pipeline.
-        /// </remarks>
-        internal override bool TrySendBatch(List<QueuedOperation> operations)
-            => TrySendBatch(operations, Database);
-
-        /// <summary>Write a batch on behalf of a database that may not be this executor's own.</summary>
-        /// <param name="operations">The queued commands.</param>
-        /// <param name="database">The database the whole run belongs to.</param>
-        /// <remarks>
-        /// <b>One <c>SELECT</c> governs the entire run.</b> A batch is composed through a single context
-        /// and so belongs to a single database, and the run is written with nothing of anybody else's in
-        /// between - so the selection holds for exactly as long as the run needs it.
-        /// </remarks>
-        internal bool TrySendBatch(List<QueuedOperation> operations, int database)
-        {
-            RespConnection? connection;
-            lock (_sync)
-            {
-                connection = _disposed ? null : _connection;
-                if (connection is null || connection.IsClosed)
-                {
-                    // start connecting anyway: the caller will fail this batch, but the next one should
-                    // not have to wait for a connection nobody has asked for yet. Callers that CAN wait
-                    // call PrepareRunAsync first and so do not reach this at all.
-                    // NeverConnected too: under FailFast the first command is backlogged rather than
-                    // refused (see NeverConnected), and a backlog nobody dials for would simply wait
-                    if (!_disposed && (_queueWhileDisconnected || NeverConnected)) EnsureConnecting(); // already holding _sync
-
-                    return false;
-                }
-            }
-
-            return SendRun(connection, QueuedOperation.ToRun(operations), operations.Count, database, profile: true);
-        }
-
-        /// <inheritdoc/>
         internal override bool TryWriteRun(RespConnection connection, RespRunEntry[] run, int count)
             => SendRun(connection, run, count, Database);
 
