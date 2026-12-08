@@ -78,7 +78,7 @@ namespace StackExchange.Redis
         bool includeDetailInExceptions = true,
         System.Buffers.MemoryPool<byte>? receiveBufferPool = null,
         Func<EndPoint, RespPayloadOperation, bool>? onReplicaLoading = null)
-        : RespConnection(transport, receiveBufferPool), IRespPreambleTarget
+        : RespConnection(transport, receiveBufferPool)
     {
         private HashSet<long>? _claims;
 
@@ -179,23 +179,6 @@ namespace StackExchange.Redis
         }
 
         private WeakReference<ServerEndPoint>? _server;
-
-        /// <inheritdoc/>
-        ServerEndPoint? IRespPreambleTarget.Server => Server;
-
-        /// <inheritdoc/>
-        /// <remarks>
-        /// Connection-local, and deliberately not thread-safe beyond the lock: claims are taken while the
-        /// pair is being written, which happens under the connection's write lock, so contention here is
-        /// the same contention that already serialises the write.
-        /// </remarks>
-        bool IRespPreambleTarget.TryClaim(long id)
-        {
-            lock (this)
-            {
-                return (_claims ??= new()).Add(id);
-            }
-        }
 
         /// <summary>Forget a connection-local fact, once the server has been told to forget it too.</summary>
         /// <param name="id">What was claimed.</param>
@@ -362,23 +345,6 @@ namespace StackExchange.Redis
                 && (span[1] | 0x20) == (byte)'o'
                 && (span[2] | 0x20) == (byte)'n'
                 && (span[3] | 0x20) == (byte)'g';
-        }
-
-        /// <inheritdoc/>
-        /// <remarks>
-        /// No lock of its own, and that is not an oversight: this is only ever called from inside the
-        /// connection's write lock, which is the lock that matters - it is what makes the claim and the
-        /// write that honours it one indivisible step. Taking a second lock here would order nothing extra
-        /// and would invite the two to be acquired in different orders elsewhere.
-        /// </remarks>
-        bool IRespPreambleTarget.TrySelectDatabase(int database)
-        {
-            if (CurrentDatabase == database) return false;
-
-            // recorded BEFORE the SELECT is written, because the caller writes it immediately and under
-            // this same lock; a later reader is therefore either this writer or somebody who will ask again
-            CurrentDatabase = database;
-            return true;
         }
 
         /// <summary>Which database this connection is currently <c>SELECT</c>ed onto.</summary>
