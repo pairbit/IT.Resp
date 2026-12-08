@@ -232,9 +232,6 @@ namespace StackExchange.Redis.Protocol
             /// <summary>A <c>BITFIELD</c> element; nil where <c>OVERFLOW FAIL</c> skipped an operation.</summary>
             internal static readonly RespReader.Projection<long?> NullableInt64 = static (ref r) => r.IsNull ? (long?)null : r.ReadInt64();
 
-            /// <summary>A coordinate element; nil for a member the key does not hold.</summary>
-            internal static readonly RespReader.Projection<GeoPosition?> Position = static (ref r) => GeoPosition.TryRead(ref r);
-
             /// <summary>A string element that may be nil.</summary>
             internal static readonly RespReader.Projection<string?> NullableString = static (ref r) => r.IsNull ? null : r.ReadString();
 

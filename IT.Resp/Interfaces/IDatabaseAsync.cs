@@ -27,51 +27,6 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="IDatabase.DebugObject(RedisKey, CommandFlags)"/>"
         Task<RedisValue> DebugObjectAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="IDatabase.GeoAdd(RedisKey, double, double, RedisValue, CommandFlags)"/>
-        Task<bool> GeoAddAsync(RedisKey key, double longitude, double latitude, RedisValue member, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.GeoAdd(RedisKey, GeoEntry, CommandFlags)"/>
-        Task<bool> GeoAddAsync(RedisKey key, GeoEntry value, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.GeoAdd(RedisKey, GeoEntry[], CommandFlags)"/>
-        Task<long> GeoAddAsync(RedisKey key, GeoEntry[] values, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.GeoRemove(RedisKey, RedisValue, CommandFlags)"/>
-        Task<bool> GeoRemoveAsync(RedisKey key, RedisValue member, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.GeoDistance(RedisKey, RedisValue, RedisValue, GeoUnit, CommandFlags)"/>
-        Task<double?> GeoDistanceAsync(RedisKey key, RedisValue member1, RedisValue member2, GeoUnit unit = GeoUnit.Meters, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.GeoHash(RedisKey, RedisValue[], CommandFlags)"/>
-        Task<string?[]> GeoHashAsync(RedisKey key, RedisValue[] members, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.GeoHash(RedisKey, RedisValue, CommandFlags)"/>
-        Task<string?> GeoHashAsync(RedisKey key, RedisValue member, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.GeoPosition(RedisKey, RedisValue[], CommandFlags)"/>
-        Task<GeoPosition?[]> GeoPositionAsync(RedisKey key, RedisValue[] members, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.GeoPosition(RedisKey, RedisValue, CommandFlags)"/>
-        Task<GeoPosition?> GeoPositionAsync(RedisKey key, RedisValue member, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.GeoRadius(RedisKey, RedisValue, double, GeoUnit, int, Order?, GeoRadiusOptions, CommandFlags)"/>
-        Task<GeoRadiusResult[]> GeoRadiusAsync(RedisKey key, RedisValue member, double radius, GeoUnit unit = GeoUnit.Meters, int count = -1, Order? order = null, GeoRadiusOptions options = GeoRadiusOptions.Default, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.GeoRadius(RedisKey, double, double, double, GeoUnit, int, Order?, GeoRadiusOptions, CommandFlags)"/>
-        Task<GeoRadiusResult[]> GeoRadiusAsync(RedisKey key, double longitude, double latitude, double radius, GeoUnit unit = GeoUnit.Meters, int count = -1, Order? order = null, GeoRadiusOptions options = GeoRadiusOptions.Default, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.GeoSearch(RedisKey, RedisValue, GeoSearchShape, int, bool, Order?, GeoRadiusOptions, CommandFlags)"/>
-        Task<GeoRadiusResult[]> GeoSearchAsync(RedisKey key, RedisValue member, GeoSearchShape shape, int count = -1, bool demandClosest = true, Order? order = null, GeoRadiusOptions options = GeoRadiusOptions.Default, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.GeoSearch(RedisKey, double, double, GeoSearchShape, int, bool, Order?, GeoRadiusOptions, CommandFlags)"/>
-        Task<GeoRadiusResult[]> GeoSearchAsync(RedisKey key, double longitude, double latitude, GeoSearchShape shape, int count = -1, bool demandClosest = true, Order? order = null, GeoRadiusOptions options = GeoRadiusOptions.Default, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.GeoSearchAndStore(RedisKey, RedisKey, RedisValue, GeoSearchShape, int, bool, Order?, bool, CommandFlags)"/>
-        Task<long> GeoSearchAndStoreAsync(RedisKey sourceKey, RedisKey destinationKey, RedisValue member, GeoSearchShape shape, int count = -1, bool demandClosest = true, Order? order = null, bool storeDistances = false, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.GeoSearchAndStore(RedisKey, RedisKey, double, double, GeoSearchShape, int, bool, Order?, bool, CommandFlags)"/>
-        Task<long> GeoSearchAndStoreAsync(RedisKey sourceKey, RedisKey destinationKey, double longitude, double latitude, GeoSearchShape shape, int count = -1, bool demandClosest = true, Order? order = null, bool storeDistances = false, CommandFlags flags = CommandFlags.None);
-
         /// <inheritdoc cref="IDatabase.HashDecrement(RedisKey, RedisValue, long, CommandFlags)"/>
         Task<long> HashDecrementAsync(RedisKey key, RedisValue hashField, long value = 1, CommandFlags flags = CommandFlags.None);
 
