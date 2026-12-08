@@ -19,15 +19,6 @@ namespace StackExchange.Redis
         new int Database { get; }
 
         /// <summary>
-        /// Allows creation of a group of operations that will be sent to the server as a single unit,
-        /// and processed on the server as a single unit.
-        /// </summary>
-        /// <param name="asyncState">The async object state to be passed into the created <see cref="ITransaction"/>.</param>
-        /// <returns>The created transaction.</returns>
-        // hides IDatabaseAsync.CreateTransaction, refining the return type from ITransactionAsync to ITransaction
-        new ITransaction CreateTransaction(object? asyncState = null);
-
-        /// <summary>
         /// Atomically transfer a key from a source Redis instance to a destination Redis instance.
         /// On success the key is deleted from the original instance by default, and is guaranteed to exist in the target instance.
         /// </summary>
@@ -1595,31 +1586,12 @@ namespace StackExchange.Redis
         void ListTrim(RedisKey key, long start, long stop, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
-        /// Extends a lock, if the token value is correct.
-        /// </summary>
-        /// <param name="key">The key of the lock.</param>
-        /// <param name="value">The value to set at the key.</param>
-        /// <param name="expiry">The expiration of the lock key.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if the lock was successfully extended.</returns>
-        bool LockExtend(RedisKey key, RedisValue value, TimeSpan expiry, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// Queries the token held against a lock.
         /// </summary>
         /// <param name="key">The key of the lock.</param>
         /// <param name="flags">The flags to use for this operation.</param>
         /// <returns>The current value of the lock, if any.</returns>
         RedisValue LockQuery(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Releases a lock, if the token value is correct.
-        /// </summary>
-        /// <param name="key">The key of the lock.</param>
-        /// <param name="value">The value at the key that must match.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if the lock was successfully released, <see langword="false"/> otherwise.</returns>
-        bool LockRelease(RedisKey key, RedisValue value, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
         /// Takes a lock (specifying a token value) if it is not already taken.

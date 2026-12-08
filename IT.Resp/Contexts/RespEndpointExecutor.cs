@@ -810,37 +810,6 @@ namespace StackExchange.Redis
             return new ValueTask<RespPayload>(operation, operation.Token);
         }
 
-        /// <inheritdoc/>
-        /// <remarks>
-        /// <b>MULTI, the commands, and EXEC as one write</b>, with the receipts standing in the pending
-        /// queue for MULTI and EXEC. The queued commands are enqueued too - they have to be, to receive
-        /// their <c>+QUEUED</c> - but the connection's hand-off hook takes that receipt and leaves them
-        /// pending for <c>EXEC</c> to complete.
-        /// </remarks>
-        internal override bool TrySendTransaction(List<QueuedOperation> operations, out ValueTask<bool> exec)
-            => TrySendTransaction(operations, Database, out exec);
-
-        /// <summary>Write a transaction on behalf of a database that may not be this executor's own.</summary>
-        /// <param name="operations">The queued commands.</param>
-        /// <param name="database">The database the whole transaction belongs to.</param>
-        /// <param name="exec">Completes with whether <c>EXEC</c> applied.</param>
-        /// <remarks>
-        /// The <c>SELECT</c> goes in front of <c>MULTI</c>, which is the only place it can: inside the
-        /// transaction it would be queued and applied at <c>EXEC</c> like any other command.
-        /// </remarks>
-        internal bool TrySendTransaction(List<QueuedOperation> operations, int database, out ValueTask<bool> exec)
-        {
-            // the write itself is not endpoint-specific - it needs a connection and nothing else - so it
-            // lives with the transaction, and every executor that owns a connection gets the same one
-            var connection = CurrentConnection;
-            return RespTransactionExecutor.TrySendOver(
-                connection,
-                operations,
-                out exec,
-                onAborted: null,
-                send: connection is null ? null : (run, count) => SendRun(connection, run, count, database));
-        }
-
         /// <summary>Write a run for a database that may not be this executor's own.</summary>
         internal bool TryWriteRun(RespConnection connection, RespRunEntry[] run, int count, int database)
         {

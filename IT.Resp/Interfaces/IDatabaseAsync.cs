@@ -29,15 +29,6 @@ namespace StackExchange.Redis
         int Database { get; }
 
         /// <summary>
-        /// Creates a transaction exposing only asynchronous completion; see <see cref="ITransactionAsync"/>.
-        /// </summary>
-        /// <param name="asyncState">The async state to set on the created transaction.</param>
-        /// <remarks>Unlike <see cref="IDatabase.CreateTransaction(object?)"/>, this offers no synchronous
-        /// execution, so it is usable from async-only databases such as one created via
-        /// <see cref="Availability.DatabaseExtensions.WithRetry(IDatabaseAsync, Availability.RetryPolicy?)"/>.</remarks>
-        ITransactionAsync CreateTransaction(object? asyncState = null);
-
-        /// <summary>
         /// Indicates whether the instance can communicate with the server (resolved using the supplied key and optional flags).
         /// </summary>
         /// <param name="key">The key to check for.</param>
@@ -402,14 +393,8 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="IDatabase.ListTrim(RedisKey, long, long, CommandFlags)"/>
         Task ListTrimAsync(RedisKey key, long start, long stop, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="IDatabase.LockExtend(RedisKey, RedisValue, TimeSpan, CommandFlags)"/>
-        Task<bool> LockExtendAsync(RedisKey key, RedisValue value, TimeSpan expiry, CommandFlags flags = CommandFlags.None);
-
         /// <inheritdoc cref="IDatabase.LockQuery(RedisKey, CommandFlags)"/>
         Task<RedisValue> LockQueryAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.LockRelease(RedisKey, RedisValue, CommandFlags)"/>
-        Task<bool> LockReleaseAsync(RedisKey key, RedisValue value, CommandFlags flags = CommandFlags.None);
 
         /// <inheritdoc cref="IDatabase.LockTake(RedisKey, RedisValue, TimeSpan, CommandFlags)"/>
         Task<bool> LockTakeAsync(RedisKey key, RedisValue value, TimeSpan expiry, CommandFlags flags = CommandFlags.None);

@@ -143,28 +143,6 @@ namespace StackExchange.Redis
 
         // ---- members the (now deleted) [AutoDatabase] generator deliberately skipped -------------
 
-        /// <inheritdoc cref="CreateBatch"/>
-        public ITransaction CreateTransaction(object? asyncState = null)
-        {
-            // A retrying database replays a transaction AS A UNIT - conditions, queued commands and EXEC
-            // together - which the per-frame retry executor cannot express. RespRetryTransactionExecutor
-            // records the rendered frames and the conditions, replays them into a fresh one-shot unit per
-            // attempt, and settles the durable tasks it handed out only when the unit has finished for
-            // good - which is also why asyncState works here: the tasks the caller holds are ours.
-            if (_inner.Raw.Executor is Availability.RespRetryExecutor retry)
-            {
-                return RedisTransaction.CreateRetryingTransaction(_inner, retry, multiplexer, asyncState ?? AsyncState);
-            }
-
-            // CanWriteTransactions, not CanWriteRuns: an executor can write a batch without being able to
-            // hold a connection across MULTI/EXEC, and the old Message shim was exactly that
-            return _inner.Raw.Executor is { CanWriteTransactions: true }
-                ? RedisTransaction.CreateTransaction(_inner, multiplexer, asyncState ?? AsyncState)
-                : throw new NotSupportedException("This executor cannot hold a connection across MULTI/EXEC.");
-        }
-
-        ITransactionAsync IDatabaseAsync.CreateTransaction(object? asyncState) => CreateTransaction(asyncState);
-
         /// <inheritdoc/>
         /// <remarks>
         /// Off the fallback: this asks the executor, because the executor is the router. No command is

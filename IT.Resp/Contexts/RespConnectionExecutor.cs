@@ -88,10 +88,6 @@ namespace StackExchange.Redis
         internal override bool TrySendBatch(List<QueuedOperation> operations)
             => !_connection.IsClosed && _connection.Send(QueuedOperation.ToRun(operations), operations.Count);
 
-        /// <inheritdoc/>
-        internal override bool TrySendTransaction(List<QueuedOperation> operations, out ValueTask<bool> exec)
-            => RespTransactionExecutor.TrySendOver(_connection, operations, out exec);
-
         private RespPayloadOperation Dispatch(in RespRequest request, CancellationToken cancellationToken)
         {
             var operation = RespPayloadOperation.Rent();
