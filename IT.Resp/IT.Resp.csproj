@@ -3,6 +3,7 @@
   <PropertyGroup>
 	<TargetFrameworks>net8.0;net10.0</TargetFrameworks>
 	<LangVersion>latest</LangVersion>
+	<ImplicitUsings>enable</ImplicitUsings>
 	<Nullable>enable</Nullable>
 	<PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
 	<GeneratePackageOnBuild>true</GeneratePackageOnBuild>
@@ -24,7 +25,7 @@
 	<SymbolPackageFormat>snupkg</SymbolPackageFormat>
 	<EmbedUntrackedSources>true</EmbedUntrackedSources>
 	<DebugType>full</DebugType>
-	<NoWarn>$(NoWarn);IDE1006;IDE0049;1591</NoWarn>
+	<NoWarn>$(NoWarn);IDE1006;IDE0049;1591;SER004;SER009</NoWarn>
 	<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
@@ -39,6 +40,7 @@
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.404" PrivateAssets="All" />
+	<PackageReference Include="System.IO.Pipelines" Version="10.0.15" />
   </ItemGroup>
 
 </Project>
