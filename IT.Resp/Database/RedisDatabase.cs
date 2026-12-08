@@ -5,50 +5,6 @@ using StackExchange.Redis.Interfaces;
 
 namespace StackExchange.Redis
 {
-    /// <summary>
-    /// An <see cref="IDatabase"/> backed by the new context surface, one command at a
-    /// time.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// The transition vehicle: eventually <c>GetDatabase()</c> returns one of these (under some less
-    /// provisional name), so the existing interface keeps working while the commands behind it move to the
-    /// new write path.
-    /// </para>
-    /// <para>
-    /// <b>They have all moved.</b> Every member of <see cref="IDatabase"/>/<see cref="IDatabaseAsync"/> is
-    /// implemented here against the context surface, and <c>[AutoDatabase]</c> has come off the class -
-    /// for most of the port it generated the not-yet-moved members as explicit implementations that threw,
-    /// with SER352 counting them down on every Release build. That count reached zero when <c>PUBLISH</c>
-    /// moved, so the attribute generated nothing and was removed along with the funnels it fed.
-    /// </para>
-    /// <para>
-    /// <b>Losing it is an improvement, not a regression.</b> A command added to the interface used to
-    /// produce a generated throw and a warning; now it does not compile until it is implemented, which is
-    /// the same guarantee <c>RedisDatabase</c> has always had and a better one than a tripwire. The
-    /// generator itself is gone too: its last consumer, the capture-and-replay <c>RetryTransaction</c>,
-    /// was replaced by <c>RespRetryTransactionExecutor</c>, which replays rendered frames instead of
-    /// method calls and needs nothing generated.
-    /// </para>
-    /// <para>
-    /// <b>There is no fallback.</b> This once forwarded anything not yet moved to the v3 <c>RedisDatabase</c>, and
-    /// then only batches and transactions over an executor that could not write a contiguous run (the
-    /// <c>Message</c> shim). Both went with the old core: every command is implemented here, and creating a
-    /// batch or transaction over an executor that cannot write one says so rather than forwarding.
-    /// </para>
-    /// </remarks>
-    /// <remarks>
-    /// <para>
-    /// <b>Not sealed, because <see cref="RedisBatch"/> and <see cref="RedisTransaction"/>
-    /// derive from it.</b> That looks like the shipped <c>RedisBatch : RedisDatabase</c> relationship
-    /// this work exists to undo, and it is worth being precise about why it is fine here and not there.
-    /// <c>RedisDatabase</c> is ~6,000 lines of command implementations, so inheriting it pins every one
-    /// of them in place; this class implements nothing - it funnels to a
-    /// <see cref="RespDatabaseContext"/>, and a batch is exactly the same funnel over a context whose
-    /// executor queues. The inheritance buys ~504 members that would otherwise be forwarded by hand and
-    /// costs nothing, because there is nothing behind it to be stuck with.
-    /// </para>
-    /// </remarks>
     internal partial class RedisDatabase(RespDatabaseContext inner, IConnectionMultiplexer multiplexer, object? asyncState)
         : IDatabase, IInternalDatabaseAsync
     {
@@ -187,43 +143,9 @@ namespace StackExchange.Redis
 
         // ---- members the (now deleted) [AutoDatabase] generator deliberately skipped -------------
 
-        /// <inheritdoc/>
-        /// <remarks>
-        /// <b>The last two members to leave the fallback.</b> They were the gate on the whole deletion:
-        /// <c>RedisBatch : RedisDatabase</c>, so as long as a batch had to come from the old surface,
-        /// every one of <c>RedisDatabase</c>'s ~504 members had to stay to serve it.
-        /// </remarks>
-        public IBatch CreateBatch(object? asyncState = null)
-        {
-            // the runtime check rather than a virtual, exactly as RedisDatabase does it - and for a reason
-            // worth keeping: IDatabaseAsync.CreateTransaction is an EXPLICIT implementation on this type,
-            // so a derived class that merely declares its own public CreateTransaction is never reached
-            // through the interface. One method that asks what it is beats two that can disagree.
-            if (this is IBatch) throw new NotSupportedException("Nested batches are not supported");
-            return CanWriteRuns
-                ? RedisBatch.CreateBatch(_inner, multiplexer, asyncState ?? AsyncState)
-                : throw new NotSupportedException("This executor cannot write a batch as one contiguous run.");
-        }
-
-        /// <summary>Whether a batch or transaction composed here could actually be written.</summary>
-        /// <remarks>
-        /// <b>Asked before building one, because the failure is otherwise silent until execution.</b> The
-        /// new batch and transaction write their commands as a contiguous run, which needs a connection to
-        /// write to - and the <c>Message</c> shim had none, reaching the server through the old pipeline
-        /// instead. Composed over that, every batch failed with "cannot write a batch as one contiguous
-        /// run", which was true but unhelpful while a perfectly good v3 implementation was available.
-        /// <para>
-        /// The shim went with the old core, so a production executor can always write a run; the question
-        /// remains for executors that cannot, such as a test's fake, which are told so.
-        /// </para>
-        /// </remarks>
-        private bool CanWriteRuns => _inner.Raw.Executor is { CanWriteRuns: true };
-
         /// <inheritdoc cref="CreateBatch"/>
         public ITransaction CreateTransaction(object? asyncState = null)
         {
-            if (this is IBatch) throw new NotSupportedException("Nested transactions are not supported");
-
             // A retrying database replays a transaction AS A UNIT - conditions, queued commands and EXEC
             // together - which the per-frame retry executor cannot express. RespRetryTransactionExecutor
             // records the rendered frames and the conditions, replays them into a fresh one-shot unit per

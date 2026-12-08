@@ -20,14 +20,6 @@ namespace StackExchange.Redis
 
         /// <summary>
         /// Allows creation of a group of operations that will be sent to the server as a single unit,
-        /// but which may or may not be processed on the server contiguously.
-        /// </summary>
-        /// <param name="asyncState">The async object state to be passed into the created <see cref="IBatch"/>.</param>
-        /// <returns>The created batch.</returns>
-        IBatch CreateBatch(object? asyncState = null);
-
-        /// <summary>
-        /// Allows creation of a group of operations that will be sent to the server as a single unit,
         /// and processed on the server as a single unit.
         /// </summary>
         /// <param name="asyncState">The async object state to be passed into the created <see cref="ITransaction"/>.</param>

@@ -69,15 +69,6 @@ namespace StackExchange.Redis
         private bool _sent;
         private readonly bool _reusable;
 
-        /// <summary>Create a batch over an executor.</summary>
-        /// <param name="inner">The executor the accumulated run is sent through.</param>
-        /// <param name="reusable">
-        /// Whether executing leaves the batch open for more. The shipped <see cref="IBatch"/> always was:
-        /// <c>Execute</c> took what was pending and anything queued afterwards went into the next run, so
-        /// code that holds one batch and executes it repeatedly is legitimate and must keep working. The
-        /// SER103 <see cref="RespBatch"/> is execute-or-discard, and copies of it share this queue, so it
-        /// stays one-shot.
-        /// </param>
         internal RespOperationBatchExecutor(RespExecutorBase inner, bool reusable = false)
         {
             _inner = inner ?? throw new ArgumentNullException(nameof(inner));

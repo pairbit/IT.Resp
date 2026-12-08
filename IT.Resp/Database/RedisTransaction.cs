@@ -117,13 +117,6 @@ namespace StackExchange.Redis
         /// </remarks>
         public Task<bool> ExecuteAsync(CommandFlags flags = CommandFlags.None) => _executor.ExecuteAsync(flags);
 
-        /// <inheritdoc cref="RedisBatch.ExecuteCoreAsync"/>
-        /// <remarks>
-        /// <see cref="IBatch.Execute"/> is inherited and fires this; the bool it discards is the one
-        /// <see cref="Execute(CommandFlags)"/> returns. Sending a transaction and not looking at whether
-        /// it ran is a strange thing to do, but it is what the inherited member means, so it does it
-        /// rather than throwing.
-        /// </remarks>
         private protected override Task ExecuteCoreAsync() => _executor.ExecuteAsync();
     }
 }

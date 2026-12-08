@@ -23,13 +23,6 @@ public static partial class PubSub
 /// different shape - it registers a handler and outlives the call - so it is not simply the next method
 /// in this file; it arrives when the subscriber surface moves.
 /// </para>
-/// <para>
-/// <b>Publishing is a command, not a side channel.</b> It has to go through the context like anything
-/// else, because <c>PUBLISH</c> inside a <c>MULTI</c> is legal and <see cref="IBatch"/>/
-/// <see cref="ITransaction"/> both expose it: a shortcut that routed straight to a subscriber would run
-/// it outside the transaction that queued it, which is a silent semantic change rather than a
-/// missing feature.
-/// </para>
 /// </remarks>
 public readonly struct RespPubSub
 {

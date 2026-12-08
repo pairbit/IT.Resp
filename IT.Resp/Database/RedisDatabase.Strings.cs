@@ -366,12 +366,6 @@ namespace StackExchange.Redis
         /// </remarks>
         private ValueTask<RedisValueWithExpiry> GetWithExpiry(RespDatabaseContext context, RedisKey key, CommandFlags flags)
         {
-            if (this is IBatch)
-            {
-                throw new NotSupportedException(
-                    "This operation is not possible inside a transaction or batch; please issue separate GetString and KeyTimeToLive requests");
-            }
-
             return GetWithExpiryCore(context, key, flags);
         }
 
