@@ -5,24 +5,6 @@ using System.Threading.Tasks;
 
 namespace StackExchange.Redis;
 
-/// <content>
-/// The cursor scans, over the context surface.
-/// </content>
-/// <remarks>
-/// <para>
-/// <b>These were hand-written from the first day, because <c>[AutoDatabase]</c> skipped them</b> - deferred
-/// execution does not fit capture-and-replay, so an <see cref="IEnumerable{T}"/>-returning member could not
-/// be generated. That also meant the generator could not see whether they were implemented, so SER352 never
-/// counted them. Generator and rule are both gone now; <c>ScanGapTests</c> still watches this file.
-/// </para>
-/// <para>
-/// <b>Each pair of members returns the same object</b>, because the shipped contract says a scan is both
-/// sequences at once: <c>HashTests.ScanAsync</c> enumerates <c>HashScan</c> as an
-/// <see cref="IAsyncEnumerable{T}"/> and <c>HashScanAsync</c> as an <see cref="IEnumerable{T}"/>, so which
-/// method produced it cannot decide which interfaces work. <c>RespScanEnumerable</c> carries a fetcher for
-/// each, so neither face blocks on the other.
-/// </para>
-/// </remarks>
 internal partial class RedisDatabase
 {
     /// <summary>Whether the cursor form of a scan can actually be used here.</summary>
@@ -53,36 +35,6 @@ internal partial class RedisDatabase
     }
 
 #pragma warning disable CS0618 // the emulation is obsolete BY DESIGN - see Emulate; these are its intended callers
-    // ---- HSCAN --------------------------------------------------------------------------------------
-
-    /// <inheritdoc/>
-    public virtual IEnumerable<HashEntry> HashScan(RedisKey key, RedisValue pattern, int pageSize, CommandFlags flags)
-        => HashScan(key, pattern, pageSize, RedisBase.CursorUtils.Origin, 0, flags);
-
-    /// <inheritdoc/>
-    public virtual IEnumerable<HashEntry> HashScan(RedisKey key, RedisValue pattern = default, int pageSize = RedisBase.CursorUtils.DefaultLibraryPageSize, long cursor = RedisBase.CursorUtils.Origin, int pageOffset = 0, CommandFlags flags = CommandFlags.None)
-            => Scannable(RedisCommand.HSCAN, key, flags)
-                ? _inner.Hashes.ScanCore(key, pattern, pageSize, cursor, pageOffset, flags)
-                : Emulate(() => HashGetAllAsync(key, flags), cursor, pageOffset, RedisCommand.HSCAN, RedisCommand.HGETALL, !pattern.IsNull);
-
-    /// <inheritdoc/>
-    public virtual IAsyncEnumerable<HashEntry> HashScanAsync(RedisKey key, RedisValue pattern = default, int pageSize = RedisBase.CursorUtils.DefaultLibraryPageSize, long cursor = RedisBase.CursorUtils.Origin, int pageOffset = 0, CommandFlags flags = CommandFlags.None)
-            => Scannable(RedisCommand.HSCAN, key, flags)
-                ? _inner.Hashes.ScanCore(key, pattern, pageSize, cursor, pageOffset, flags)
-                : EmulateAsync(() => HashGetAllAsync(key, flags), cursor, pageOffset, RedisCommand.HSCAN, RedisCommand.HGETALL, !pattern.IsNull);
-
-    /// <inheritdoc/>
-    public virtual IEnumerable<RedisValue> HashScanNoValues(RedisKey key, RedisValue pattern = default, int pageSize = RedisBase.CursorUtils.DefaultLibraryPageSize, long cursor = RedisBase.CursorUtils.Origin, int pageOffset = 0, CommandFlags flags = CommandFlags.None)
-            => Scannable(RedisCommand.HSCAN, key, flags)
-                ? _inner.Hashes.ScanNoValuesCore(key, pattern, pageSize, cursor, pageOffset, flags)
-                : Emulate(() => HashKeysAsync(key, flags), cursor, pageOffset, RedisCommand.HSCAN, RedisCommand.HKEYS, !pattern.IsNull);
-
-    /// <inheritdoc/>
-    public virtual IAsyncEnumerable<RedisValue> HashScanNoValuesAsync(RedisKey key, RedisValue pattern = default, int pageSize = RedisBase.CursorUtils.DefaultLibraryPageSize, long cursor = RedisBase.CursorUtils.Origin, int pageOffset = 0, CommandFlags flags = CommandFlags.None)
-            => Scannable(RedisCommand.HSCAN, key, flags)
-                ? _inner.Hashes.ScanNoValuesCore(key, pattern, pageSize, cursor, pageOffset, flags)
-                : EmulateAsync(() => HashKeysAsync(key, flags), cursor, pageOffset, RedisCommand.HSCAN, RedisCommand.HKEYS, !pattern.IsNull);
-
     // ---- SSCAN --------------------------------------------------------------------------------------
 
     /// <inheritdoc/>

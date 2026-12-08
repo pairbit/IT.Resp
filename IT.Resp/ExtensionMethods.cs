@@ -45,46 +45,6 @@ namespace StackExchange.Redis
             };
 
         /// <summary>
-        /// Create a dictionary from an array of HashEntry values.
-        /// </summary>
-        /// <param name="hash">The entry to convert to a dictionary.</param>
-        [return: NotNullIfNotNull("hash")]
-        public static Dictionary<string, string>? ToStringDictionary(this HashEntry[]? hash)
-        {
-            if (hash is null)
-            {
-                return null;
-            }
-
-            var result = new Dictionary<string, string>(hash.Length, StringComparer.Ordinal);
-            for (int i = 0; i < hash.Length; i++)
-            {
-                result.Add(hash[i].name!, hash[i].value!);
-            }
-            return result;
-        }
-
-        /// <summary>
-        /// Create a dictionary from an array of HashEntry values.
-        /// </summary>
-        /// <param name="hash">The entry to convert to a dictionary.</param>
-        [return: NotNullIfNotNull("hash")]
-        public static Dictionary<RedisValue, RedisValue>? ToDictionary(this HashEntry[]? hash)
-        {
-            if (hash is null)
-            {
-                return null;
-            }
-
-            var result = new Dictionary<RedisValue, RedisValue>(hash.Length);
-            for (int i = 0; i < hash.Length; i++)
-            {
-                result.Add(hash[i].name, hash[i].value);
-            }
-            return result;
-        }
-
-        /// <summary>
         /// Create a dictionary from an array of SortedSetEntry values.
         /// </summary>
         /// <param name="sortedSet">The set entries to convert to a dictionary.</param>

@@ -522,8 +522,6 @@ namespace StackExchange.Redis.Protocol
             IRespPayloadHandler<ReadOnlyLease<RespValue>>,
             IRespHandler<ExpireResult[]>,
             IRespHandler<ReadOnlyLease<ExpireResult>>,
-            IRespHandler<HashEntry[]>,
-            IRespHandler<ReadOnlyLease<HashEntry>>,
             IRespHandler<LCSMatchResult>,
             IRespHandler<Lease<byte>?>,
             IRespHandler<Lease<long?>>,
@@ -700,9 +698,6 @@ namespace StackExchange.Redis.Protocol
                     : throw new RespException("Unexpected LMPOP reply.");
             }
 
-            ReadOnlyLease<HashEntry> IRespHandler<ReadOnlyLease<HashEntry>>.Parse(ref RespReader reader)
-                => ReadPairLease(ref reader, HashEntryShape);
-
             // the window shape is registered HERE, not just on ValueWindowHandler, because Inbuilt<T> asks
             // this object and nothing else: a handler that is not on the defaults is reachable only by
             // being named explicitly, which the *Core forwarders cannot do
@@ -871,15 +866,6 @@ namespace StackExchange.Redis.Protocol
                 return lease;
             }
 
-            // RESP2 sends name/value interleaved and RESP3 may send them jagged; the existing processor
-            // already decides between them from the CONTENT rather than from the negotiated protocol, so
-            // reusing it is both less code and the only way the two readers cannot disagree. Resp3 is
-            // passed to enable that detection, not to assert anything about the connection.
-            private static readonly RespParsers.HashEntryPairs HashEntryShape = new();
-
-            HashEntry[] IRespHandler<HashEntry[]>.Parse(ref RespReader reader)
-                => ReadPairArray(ref reader, HashEntryShape);
-
             long[] IRespHandler<long[]>.Parse(ref RespReader reader)
             {
                 return reader.ReadPastArray(Elements.Int64, scalar: true) ?? Array.Empty<long>();
@@ -962,7 +948,6 @@ namespace StackExchange.Redis.Protocol
         private static readonly IRespHandler<StringIncrementResult<long>> s_incrementInt64 = DefaultHandlers.Instance;
         private static readonly IRespHandler<StringIncrementResult<double>> s_incrementDouble = DefaultHandlers.Instance;
         private static readonly IRespHandler<Lease<long?>> s_nullableInt64Lease = DefaultHandlers.Instance;
-        private static readonly IRespHandler<HashEntry[]> s_hashEntries = DefaultHandlers.Instance;
         private static readonly IRespHandler<long[]> s_int64Array = DefaultHandlers.Instance;
         private static readonly IRespHandler<ExpireResult[]> s_expireResults = DefaultHandlers.Instance;
         private static readonly IRespHandler<PersistResult[]> s_persistResults = DefaultHandlers.Instance;

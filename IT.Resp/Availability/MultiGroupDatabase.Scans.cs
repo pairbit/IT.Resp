@@ -9,15 +9,6 @@ namespace StackExchange.Redis.Availability;
 // honest outcome.
 internal sealed partial class MultiGroupDatabase
 {
-    public override IEnumerable<HashEntry> HashScan(RedisKey key, RedisValue pattern, int pageSize, CommandFlags flags)
-        => GetActiveDatabase().HashScan(key, pattern, pageSize, flags);
-
-    public override IEnumerable<HashEntry> HashScan(RedisKey key, RedisValue pattern = default, int pageSize = RedisBase.CursorUtils.DefaultLibraryPageSize, long cursor = RedisBase.CursorUtils.Origin, int pageOffset = 0, CommandFlags flags = CommandFlags.None)
-        => GetActiveDatabase().HashScan(key, pattern, pageSize, cursor, pageOffset, flags);
-
-    public override IEnumerable<RedisValue> HashScanNoValues(RedisKey key, RedisValue pattern = default, int pageSize = RedisBase.CursorUtils.DefaultLibraryPageSize, long cursor = RedisBase.CursorUtils.Origin, int pageOffset = 0, CommandFlags flags = CommandFlags.None)
-        => GetActiveDatabase().HashScanNoValues(key, pattern, pageSize, cursor, pageOffset, flags);
-
     public override IEnumerable<RedisValue> SetScan(RedisKey key, RedisValue pattern, int pageSize, CommandFlags flags)
         => GetActiveDatabase().SetScan(key, pattern, pageSize, flags);
 
@@ -29,12 +20,6 @@ internal sealed partial class MultiGroupDatabase
 
     public override IEnumerable<SortedSetEntry> SortedSetScan(RedisKey key, RedisValue pattern = default, int pageSize = RedisBase.CursorUtils.DefaultLibraryPageSize, long cursor = RedisBase.CursorUtils.Origin, int pageOffset = 0, CommandFlags flags = CommandFlags.None)
         => GetActiveDatabase().SortedSetScan(key, pattern, pageSize, cursor, pageOffset, flags);
-
-    public override IAsyncEnumerable<HashEntry> HashScanAsync(RedisKey key, RedisValue pattern = default, int pageSize = RedisBase.CursorUtils.DefaultLibraryPageSize, long cursor = RedisBase.CursorUtils.Origin, int pageOffset = 0, CommandFlags flags = CommandFlags.None)
-        => GetActiveDatabase().HashScanAsync(key, pattern, pageSize, cursor, pageOffset, flags);
-
-    public override IAsyncEnumerable<RedisValue> HashScanNoValuesAsync(RedisKey key, RedisValue pattern = default, int pageSize = RedisBase.CursorUtils.DefaultLibraryPageSize, long cursor = RedisBase.CursorUtils.Origin, int pageOffset = 0, CommandFlags flags = CommandFlags.None)
-        => GetActiveDatabase().HashScanNoValuesAsync(key, pattern, pageSize, cursor, pageOffset, flags);
 
     public override IAsyncEnumerable<RedisValue> SetScanAsync(RedisKey key, RedisValue pattern = default, int pageSize = RedisBase.CursorUtils.DefaultLibraryPageSize, long cursor = RedisBase.CursorUtils.Origin, int pageOffset = 0, CommandFlags flags = CommandFlags.None)
         => GetActiveDatabase().SetScanAsync(key, pattern, pageSize, cursor, pageOffset, flags);

@@ -181,13 +181,6 @@ internal static partial class RespParsers
         protected abstract T Parse(ref RespReader first, ref RespReader second, object? state);
     }
 
-    /// <summary>Field/value rows of a hash.</summary>
-    internal sealed class HashEntryPairs : PairParser<HashEntry>
-    {
-        protected override HashEntry Parse(ref RespReader first, ref RespReader second, object? state) =>
-            new HashEntry(first.ReadRedisValue(), second.ReadRedisValue());
-    }
-
     /// <summary>Member/score rows of a sorted set; an unreadable score is <see cref="double.NaN"/>.</summary>
     internal sealed class SortedSetEntryPairs : PairParser<SortedSetEntry>
     {
