@@ -30,7 +30,7 @@ namespace StackExchange.Redis
     /// How we came to know about a server, which decides what may retire it: "absent from the topology" only
     /// means anything if the source that would have listed it actually ran.
     /// </summary>
-    internal enum ServerProvenance
+    public enum ServerProvenance
     {
         /// <summary>Named in <see cref="ConfigurationOptions.EndPoints"/>; never pruned.</summary>
         Configured = 0,
@@ -51,7 +51,7 @@ namespace StackExchange.Redis
         Redirect,
     }
 
-    internal sealed partial class ServerEndPoint : IDisposable
+    public sealed partial class ServerEndPoint : IDisposable
     {
         internal volatile ServerEndPoint? Primary;
         internal volatile ServerEndPoint[] Replicas = Array.Empty<ServerEndPoint>();
@@ -102,7 +102,7 @@ namespace StackExchange.Redis
         }
 
         private RedisServer? _defaultServer;
-        public RedisServer GetRedisServer(object? asyncState)
+        internal RedisServer GetRedisServer(object? asyncState)
             => asyncState is null
                 ? (_defaultServer ??= new RedisServer(this, null)) // reuse and memoize
                 : new RedisServer(this, asyncState);
@@ -550,7 +550,7 @@ namespace StackExchange.Redis
             return node.Slots.Count == 0 ? null : node.Slots[0].From;
         }
 
-        public void SetUnselectable(UnselectableFlags flags)
+        internal void SetUnselectable(UnselectableFlags flags)
         {
             if (flags != 0)
             {
@@ -564,7 +564,7 @@ namespace StackExchange.Redis
             }
         }
 
-        public void ClearUnselectable(UnselectableFlags flags)
+        internal void ClearUnselectable(UnselectableFlags flags)
         {
             var oldFlags = unselectableReasons;
             if (oldFlags != 0)

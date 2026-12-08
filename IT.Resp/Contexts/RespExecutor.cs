@@ -47,7 +47,7 @@ namespace StackExchange.Redis
     /// did not implement one was silently downgraded rather than asked.
     /// </para>
     /// </remarks>
-    internal abstract class RespExecutorBase
+    public abstract class RespExecutorBase
     {
         /// <summary>The database requests run against; part of a cached entry's identity.</summary>
         public abstract int Database { get; }

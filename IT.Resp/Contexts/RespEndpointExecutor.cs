@@ -34,7 +34,7 @@ namespace StackExchange.Redis
     /// do anything about it.
     /// </para>
     /// </remarks>
-    internal sealed class RespEndpointExecutor : RespExecutorBase, IAsyncDisposable, IRespOutcomeObserver
+    public sealed class RespEndpointExecutor : RespExecutorBase, IAsyncDisposable, IRespOutcomeObserver
     {
         private readonly Func<CancellationToken, Task<RespConnection>> _connect;
         private readonly Func<RedisFeatures?>? _features;

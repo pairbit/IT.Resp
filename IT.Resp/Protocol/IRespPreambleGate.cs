@@ -26,7 +26,7 @@
     /// </para>
     /// </para>
     /// </remarks>
-    internal interface IRespPreambleGate
+    public interface IRespPreambleGate
     {
         /// <summary>Whether the preamble still needs to be sent on this connection.</summary>
         bool IsNeeded(IRespPreambleTarget connection);

@@ -9,7 +9,7 @@ using StackExchange.Redis.Maintenance;
 
 namespace StackExchange.Redis;
 
-internal sealed partial class ServerEndPoint
+public sealed partial class ServerEndPoint
 {
     private volatile bool _maintenanceNotificationsActive, _maintenanceNotificationsRequested;
     private volatile string? _maintenanceNotificationsRefusal;
