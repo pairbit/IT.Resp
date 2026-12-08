@@ -7,12 +7,12 @@ namespace IT.Resp;
 public sealed class RedisConnection
 {
     private readonly ConnectionMultiplexer _multiplexer;
-    private readonly IServer _server;
+    private readonly ServerEndPoint _server;
     private readonly RespExecutorBase _executor;
 
     public ConnectionMultiplexer Multiplexer => _multiplexer;
 
-    public IServer Server => _server;
+    public IServer Server => _server.Server;
 
     public Version Version => _server.Version;
 
@@ -28,13 +28,17 @@ public sealed class RedisConnection
 
     public RespExecutorBase Executor => _executor;
 
-    public RedisConnection(ConnectionMultiplexer multiplexer, EndPoint endPoint, RespExecutorBase executor)
+    public RedisConnection(ConnectionMultiplexer multiplexer, EndPoint endPoint)
     {
         ArgumentNullException.ThrowIfNull(multiplexer);
         ArgumentNullException.ThrowIfNull(endPoint);
 
+        var executor = multiplexer.Connections.Endpoint(endPoint);
+
+        //RespEndpointExecutor.DeleteSelector(executor);
+
         _multiplexer = multiplexer;
-        _server = multiplexer.GetServer(endPoint);
+        _server = multiplexer.GetServerEndPoint(endPoint);
         _executor = executor;
     }
 }

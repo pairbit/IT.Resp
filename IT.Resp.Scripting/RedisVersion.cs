@@ -5,7 +5,7 @@ namespace IT.Resp;
 
 public readonly struct RedisVersion
 {
-    private readonly IServer _server;
+    private readonly ServerEndPoint _server;
 
     public Version Version => _server.Version;
 
@@ -15,7 +15,7 @@ public readonly struct RedisVersion
 
     public string ProductVersionString => _server.ProductVersionString;
 
-    internal RedisVersion(IServer server)
+    internal RedisVersion(ServerEndPoint server)
     {
         _server = server ?? throw new ArgumentNullException(nameof(server));
     }

@@ -14,12 +14,6 @@ public static class xConnectionMultiplexer
         if (endPoints.Length > 1) throw new NotSupportedException("Multiple endpoints are not supported.");
 
         var endPoint = endPoints[0];
-        var connectionManager = multiplexer.Connections;
-
-        var endpointExecutor = connectionManager.Endpoint(endPoint);
-
-        //RespEndpointExecutor.DeleteSelector(executor);
-
-        return new(multiplexer, endPoint, endpointExecutor);
+        return new(multiplexer, endPoint);
     }
 }

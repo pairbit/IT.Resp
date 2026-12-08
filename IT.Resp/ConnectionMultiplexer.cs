@@ -1692,6 +1692,15 @@ namespace StackExchange.Redis
             return server.GetRedisServer(asyncState);
         }
 
+        public ServerEndPoint GetServerEndPoint(EndPoint? endpoint)
+        {
+            if (!RawConfig.Proxy.SupportsServerApi())
+            {
+                throw new NotSupportedException($"The server API is not available via {RawConfig.Proxy}");
+            }
+            return TryResolveServerEndPoint(endpoint ?? throw new ArgumentNullException(nameof(endpoint))) ?? throw new ArgumentException("The specified endpoint is not defined", nameof(endpoint));
+        }
+
         /// <inheritdoc cref="IConnectionMultiplexer.GetServer(RedisKey, object, CommandFlags)"/>
 #pragma warning disable RS0026
         public IServer GetServer(RedisKey key, object? asyncState = null, CommandFlags flags = CommandFlags.None)
