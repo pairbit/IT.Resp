@@ -174,13 +174,13 @@ namespace StackExchange.Redis
         /// <summary>
         /// Does this support <see href="https://redis.io/commands/sort_ro">SORT_RO</see>?
         /// </summary>
-        internal bool ReadOnlySort => Version.IsAtLeast(v7_0_0_rc1);
+        public bool ReadOnlySort => Version.IsAtLeast(v7_0_0_rc1);
 
         /// <summary>
         /// Does this support <see href="https://redis.io/commands/eval_ro">EVAL_RO</see> and
         /// <see href="https://redis.io/commands/evalsha_ro">EVALSHA_RO</see>?
         /// </summary>
-        internal bool ReadOnlyScripts => Version.IsAtLeast(v7_0_0_rc1);
+        public bool ReadOnlyScripts => Version.IsAtLeast(v7_0_0_rc1);
 
         /// <summary>
         /// Is <see href="https://redis.io/commands/scan/">SCAN</see> (cursor-based scanning) available?
@@ -285,7 +285,7 @@ namespace StackExchange.Redis
         /// <summary>
         /// Can <see href="https://redis.io/commands/ping/">PING</see> be used on a subscription connection?
         /// </summary>
-        internal bool PingOnSubscriber => Version.IsAtLeast(v3_0_0);
+        public bool PingOnSubscriber => Version.IsAtLeast(v3_0_0);
 
         /// <summary>
         /// Does <see href="https://redis.io/commands/spop/">SPOP</see> support popping multiple items?
