@@ -381,10 +381,6 @@ namespace StackExchange.Redis
                     return true;
                 }
             }
-            else if (message is RespExecOperation exec)
-            {
-                exec.Profile?.SetResponseReceived();
-            }
 
             // A node we still treat as a primary answering READONLY: the role view is stale, and every write until
             // the periodic role check (ConfigCheckSeconds) would be refused.

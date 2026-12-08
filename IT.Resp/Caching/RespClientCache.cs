@@ -273,29 +273,6 @@ namespace StackExchange.Redis.Caching
         internal byte[]? OptOutPrefix(CommandFlags flags)
             => Mode is { OptOut: true } mode && (flags & CommandFlags.CacheOptOut) != 0 && IsReadOnly(flags) ? mode.CachingNo : null;
 
-        /// <summary>
-        /// The frame to write ahead of a transaction's <c>MULTI</c>, or null.
-        /// </summary>
-        /// <remarks>
-        /// Reads inside <c>MULTI</c>/<c>EXEC</c> are never cached (their answers come from <c>EXEC</c>,
-        /// atomically with the transaction's own writes), so under <see cref="CacheTrackingMode.Tracking"/>
-        /// every key they read is a server-side tracking entry and a later invalidation push for nothing.
-        /// <c>CLIENT CACHING NO</c> before <c>MULTI</c> applies to the whole transaction - measured against
-        /// Redis 8.9, as the documentation says of <c>YES</c>. Only when the transaction contains a read: a
-        /// write-only transaction tracks nothing, and the frame would be pure cost.
-        /// </remarks>
-        internal byte[]? TransactionPrefix(List<QueuedOperation> operations)
-        {
-            var mode = Mode;
-            if (!mode.OptOut) return null;
-            foreach (var queued in operations)
-            {
-                if (IsReadOnly(queued.Operation.Flags)) return mode.CachingNo;
-            }
-
-            return null;
-        }
-
         private static bool IsReadOnly(CommandFlags flags)
         {
             var category = flags & CommandFlagsInternal.MaskRetryCategory;

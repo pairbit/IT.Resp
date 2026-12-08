@@ -866,12 +866,6 @@ namespace StackExchange.Redis
                             _endpoint);
                     }
                 }
-                else if (run[i].Message is RespExecOperation exec && _startProfile is { } startExec)
-                {
-                    // the transaction's own record (see the remarks): named EXEC, with the caller's flags
-                    // and the run's database, as the v3 core's transaction message reported it
-                    startExec(exec, RedisCommand.EXEC, exec.Flags, database, _endpoint);
-                }
             }
 
             return connection.Send(run, count);
