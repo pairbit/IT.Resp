@@ -405,12 +405,6 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="IDatabase.ExecuteResp(string, ReadOnlyMemory{RedisKeyOrValue}, CommandFlags)"/>
         Task<RespResult> ExecuteRespAsync(string command, ReadOnlyMemory<RedisKeyOrValue> args, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="IDatabase.Execute(string, object[])"/>
-        Task<RedisResult> ExecuteAsync(string command, params object[] args);
-
-        /// <inheritdoc cref="IDatabase.Execute(string, ICollection{object}, CommandFlags)"/>
-        Task<RedisResult> ExecuteAsync(string command, ICollection<object>? args, CommandFlags flags = CommandFlags.None);
-
         /// <inheritdoc cref="IDatabase.ScriptEvaluateResp(string, ReadOnlyMemory{RedisKey}, ReadOnlyMemory{RedisValue}, CommandFlags)"/>
         Task<RespResult> ScriptEvaluateRespAsync(string script, ReadOnlyMemory<RedisKey> keys, ReadOnlyMemory<RedisValue> values, CommandFlags flags = CommandFlags.None);
 

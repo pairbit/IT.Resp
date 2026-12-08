@@ -2338,56 +2338,6 @@ namespace StackExchange.Redis
             return succeeded;
         }
 
-        /// <summary>Shadow an ad-hoc <c>AUTH</c> sent through <c>IServer</c> onto the endpoint's dedicated subscription connection.</summary>
-        /// <param name="endpoint">The endpoint the caller sent it to.</param>
-        /// <param name="command">The command name, as the caller spelled it.</param>
-        /// <param name="args">The caller's arguments.</param>
-        /// <param name="flags">The caller's flags.</param>
-        /// <remarks>
-        /// Existing credential-rotation callers (the Microsoft.Azure.StackExchangeRedis extension refreshing an
-        /// Entra ID token, for one) send AUTH through <c>IServer.Execute</c>, which reaches only the ordinary
-        /// connection. Best effort, as in main #3373: the caller's result reflects only their own command, failures
-        /// here are logged, and a connection that cannot take AUTH in place is left alone.
-        /// </remarks>
-        internal void MirrorAuthToSubscription(EndPoint endpoint, string command, ICollection<object>? args, CommandFlags flags)
-        {
-            if (endpoint is null
-                || !_subscriptions.TryGetValue(endpoint, out var subscription)
-                || !subscription.IsConnectedNow
-                || !CanAuthenticateSubscriptionInPlace(endpoint))
-            {
-                return;
-            }
-
-            // copied: the shadow may be rendered after Execute returns, when the caller is free to reuse the collection
-            object[] snapshot;
-            if (args is null || args.Count == 0)
-            {
-                snapshot = [];
-            }
-            else
-            {
-                snapshot = new object[args.Count];
-                args.CopyTo(snapshot, 0);
-            }
-
-            _ = MirrorAsync();
-
-            async Task MirrorAsync()
-            {
-                try
-                {
-                    var context = new RespContext(_multiplexer.CommandMap, database: -1).WithExecutor(subscription);
-                    await RespAdHoc.ExecuteAsync(context, command, snapshot, flags | CommandFlagsInternal.InternalCallFlag).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    // the caller only sees the ordinary connection's reply, so make a failure here visible somewhere
-                    if (ModelledServer(endpoint) is { } server) _multiplexer.Logger?.LogWarningMirroredAuthFailed(ex, new(server));
-                }
-            }
-        }
-
         /// <summary>Whether an endpoint's dedicated subscription connection accepts AUTH without being replaced.</summary>
         /// <param name="endpoint">The endpoint.</param>
         /// <remarks>RESP3 always does; RESP2 only before it enters subscriber mode - see <see cref="ReauthenticateAsync"/>.</remarks>
