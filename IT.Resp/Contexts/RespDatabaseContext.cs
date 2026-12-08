@@ -112,10 +112,6 @@ namespace StackExchange.Redis
         /// </remarks>
         public RespDatabaseContext WithCachePolicy(Caching.CachePolicy policy) => new(Raw.WithCachePolicy(policy));
 
-        /// <summary>A copy of this context using <paramref name="scripts"/> to remember loaded scripts.</summary>
-        /// <param name="scripts">The script cache, or <see langword="null"/> for none.</param>
-        internal RespDatabaseContext WithScriptCache(RespScriptCache? scripts) => new(Raw.WithScriptCache(scripts));
-
         /// <summary>A copy of this context whose channels carry <paramref name="channelPrefix"/>.</summary>
         /// <param name="channelPrefix">The prefix to append to whatever is already in force.</param>
         public RespDatabaseContext AppendChannelPrefix(RedisChannel channelPrefix) => new(Raw.AppendChannelPrefix(channelPrefix));

@@ -198,19 +198,6 @@ namespace StackExchange.Redis
                     database: database,
                     serverType: _multiplexer.ServerSelectionStrategy.ServerType)
                 .WithTopology(_topology)
-
-                // the multiplexer's, not one of this core's own: a loaded script is a fact about the
-                // SERVER, so every context - database and IServer alike - must consult the same record or
-                // each will reload what another already sent. Without it the registry is null, which also meant no NOSCRIPT repair -
-                // see the null-registry branch in Scripts.Methods
-                .WithScriptCache(_multiplexer.ScriptCache)
-
-                // As with the script cache, the multiplexer's and not one of this core's own: invalidation
-                // arrives on whichever connection is tracking, and RespPushDispatch applies it to
-                // multiplexer.ClientCache, so a context holding any other instance would fill one cache and
-                // have a different one invalidated. Without this the new core had NO cache at all - not a
-                // cold one, an absent one - so every counter read zero and the client-side cache silently
-                // did nothing on this core.
                 .WithCache(_multiplexer.ClientCache)
                 .AppendChannelPrefix(_multiplexer.RawConfig.ChannelPrefix)
                 .WithServices(_features)
@@ -818,7 +805,6 @@ namespace StackExchange.Redis
                     _multiplexer.CommandMap,
                     database: -1,
                     serverType: _multiplexer.ServerSelectionStrategy.ServerType)
-                .WithScriptCache(_multiplexer.ScriptCache)
                 .WithServices(_features)
                 .WithExecutor(ServerExecutor(endpoint)));
 

@@ -63,7 +63,6 @@ namespace StackExchange.Redis
                 database: -1,
                 serverType: server.ServerType)
                 .WithExecutor(ServerExecutor())
-                .WithScriptCache(multiplexer.ScriptCache)
                 .WithServices(new ServerFeatureProbe(this));
 
         /// <summary>What finally writes this server's commands.</summary>
@@ -559,69 +558,6 @@ namespace StackExchange.Redis
         public Task SaveAsync(SaveType type, CommandFlags flags = CommandFlags.None)
             => Context.Diagnostics.SaveAsync(type, flags).AsTask(asyncState, flags);
 
-        public bool ScriptExists(string script, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Scripts.ExistsAsync(ScriptHash.Hash(script), flags));
-
-        public bool ScriptExists(byte[] sha1, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Scripts.ExistsAsync(ScriptHash.Encode(sha1), flags));
-
-        public Task<bool> ScriptExistsAsync(string script, CommandFlags flags = CommandFlags.None)
-            => Context.Scripts.ExistsAsync(ScriptHash.Hash(script), flags).AsTask(asyncState, flags);
-
-        public Task<bool> ScriptExistsAsync(byte[] sha1, CommandFlags flags = CommandFlags.None)
-            => Context.Scripts.ExistsAsync(ScriptHash.Encode(sha1), flags).AsTask(asyncState, flags);
-
-        public void ScriptFlush(CommandFlags flags = CommandFlags.None)
-        {
-            DemandAdminForScriptFlush();
-            Wait(Context.Scripts.FlushAsync(flags));
-        }
-
-        public Task ScriptFlushAsync(CommandFlags flags = CommandFlags.None)
-        {
-            DemandAdminForScriptFlush();
-            return Context.Scripts.FlushAsync(flags).AsTask(asyncState, flags);
-        }
-
-        /// <summary>Refuse a script flush unless admin mode is enabled.</summary>
-        /// <remarks>
-        /// <b>Raised here rather than left to the general gate</b>, and it was so before this moved: the
-        /// whole-command gate sees <c>SCRIPT</c>, which covers <c>EXISTS</c> and <c>LOAD</c> as well, and
-        /// those are not admin. So the one sub-command that is says so itself.
-        /// </remarks>
-        private void DemandAdminForScriptFlush()
-        {
-            if (!multiplexer.RawConfig.AllowAdmin)
-            {
-                throw ExceptionFactory.AdminModeNotEnabled(multiplexer.RawConfig.IncludeDetailInExceptions, RedisCommand.SCRIPT, null, server);
-            }
-        }
-
-        public byte[] ScriptLoad(string script, CommandFlags flags = CommandFlags.None)
-            => Wait(ScriptLoadCore(script, flags));
-
-        public Task<byte[]> ScriptLoadAsync(string script, CommandFlags flags = CommandFlags.None)
-            => ScriptLoadCore(script, flags).AsTask(asyncState, flags);
-
-        /// <summary>Load a script, and record it as loaded on this server - the v3 processor's side-effect.</summary>
-        /// <remarks>
-        /// The record is what lets a later <c>EVALSHA</c> skip the body here; see <c>ScriptLoadGate</c>,
-        /// which keeps the same belief, keyed the same way, for the context's own evaluate path.
-        /// </remarks>
-        private async ValueTask<byte[]> ScriptLoadCore(string script, CommandFlags flags)
-        {
-            if (script is null) throw new ArgumentNullException(nameof(script));
-            var hex = await Context.Scripts.LoadHex(script, flags).ConfigureAwait(false);
-            if (Scripts.Sha1Bytes(hex) is not { } hash)
-            {
-                if ((flags & CommandFlags.FireAndForget) != 0) return Array.Empty<byte>();
-                throw new RESPite.RespException("Unexpected SCRIPT LOAD reply.");
-            }
-
-            server.AddScript(script, System.Text.Encoding.ASCII.GetBytes(hex!));
-            return hash;
-        }
-
         public void Shutdown(ShutdownMode shutdownMode = ShutdownMode.Default, CommandFlags flags = CommandFlags.None)
         {
             try
@@ -790,37 +726,6 @@ namespace StackExchange.Redis
                 // with the prefix the channel is SUBSCRIBED with, which the server context deliberately does not carry
                 var broadcast = new RespPubSub(raw.AppendChannelPrefix(multiplexer.RawConfig.ChannelPrefix));
                 await broadcast.PublishAsync(RedisChannel.Literal(channel), RedisLiterals.Wildcard, Housekeeping).ConfigureAwait(false);
-            }
-        }
-
-        private static class ScriptHash
-        {
-            public static RedisValue Encode(byte[] value)
-            {
-                const string hex = "0123456789abcdef";
-                if (value == null)
-                {
-                    return default;
-                }
-                var result = new byte[value.Length * 2];
-                int offset = 0;
-                for (int i = 0; i < value.Length; i++)
-                {
-                    int val = value[i];
-                    result[offset++] = (byte)hex[val >> 4];
-                    result[offset++] = (byte)hex[val & 15];
-                }
-                return result;
-            }
-
-            public static RedisValue Hash(string value)
-            {
-                if (value is null) return default;
-                using (var sha1 = SHA1.Create())
-                {
-                    var bytes = sha1.ComputeHash(Encoding.UTF8.GetBytes(value));
-                    return Encode(bytes);
-                }
             }
         }
 

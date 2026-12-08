@@ -414,50 +414,6 @@ namespace StackExchange.Redis
         Task SaveAsync(SaveType type, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
-        /// Indicates whether the specified script is defined on the server.
-        /// </summary>
-        /// <param name="script">The text of the script to check for on the server.</param>
-        /// <param name="flags">The command flags to use.</param>
-        /// <remarks><seealso href="https://redis.io/commands/script-exists/"/></remarks>
-        bool ScriptExists(string script, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="ScriptExists(string, CommandFlags)"/>
-        Task<bool> ScriptExistsAsync(string script, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Indicates whether the specified script hash is defined on the server.
-        /// </summary>
-        /// <param name="sha1">The SHA1 of the script to check for on the server.</param>
-        /// <param name="flags">The command flags to use.</param>
-        /// <remarks><seealso href="https://redis.io/commands/script-exists/"/></remarks>
-        bool ScriptExists(byte[] sha1, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="ScriptExists(byte[], CommandFlags)"/>
-        Task<bool> ScriptExistsAsync(byte[] sha1, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Removes all cached scripts on this server.
-        /// </summary>
-        /// <param name="flags">The command flags to use.</param>
-        /// <remarks><seealso href="https://redis.io/commands/script-flush/"/></remarks>
-        void ScriptFlush(CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="ScriptFlush(CommandFlags)"/>
-        Task ScriptFlushAsync(CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Explicitly defines a script on the server.
-        /// </summary>
-        /// <param name="script">The script to load.</param>
-        /// <param name="flags">The command flags to use.</param>
-        /// <returns>The SHA1 of the loaded script.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/script-load/"/></remarks>
-        byte[] ScriptLoad(string script, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="ScriptLoad(string, CommandFlags)"/>
-        Task<byte[]> ScriptLoadAsync(string script, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// Asks the redis server to shutdown, killing all connections. Please FULLY read the notes on the <c>SHUTDOWN</c> command.
         /// </summary>
         /// <param name="shutdownMode">The mode of the shutdown.</param>

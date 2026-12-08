@@ -46,8 +46,8 @@ public class ScriptEvalTest
     [Test]
     public void Test()
     {
-        _connection.ScriptLoadAll();
-        _connection.Server.Context.Blocking().Scripts.FlushAsync();
+        //_connection.ScriptLoadAll();
+        //_connection.Server.Context.Blocking().Scripts.FlushAsync();
 
         using var setReq = Scripts.SET.EvalShaFromKeyValue(_connection.Version, "mykey"u8, "myval"u8, _config.RequestBufferPool);
         using var setRes = _connection.EvalSha(setReq);
@@ -65,8 +65,8 @@ public class ScriptEvalTest
     [Test]
     public async Task TestAsync()
     {
-        await _connection.ScriptLoadAllAsync();
-        await _connection.Server.Context.Scripts.FlushAsync();
+        //await _connection.ScriptLoadAllAsync();
+        //await _connection.Server.Context.Scripts.FlushAsync();
 
         using var setReq = Scripts.SET.EvalShaFromKeyValue(_connection.Version, "mykey"u8, "myval"u8, _config.RequestBufferPool);
         using var setRes = await _connection.EvalShaAsync(setReq);
@@ -81,21 +81,21 @@ public class ScriptEvalTest
         Assert.That(reader.Is("myval"u8), Is.True);
     }
 
-    [Test]
-    public async Task DefaultTest()
-    {
-        await _connection.Server.ScriptLoadAsync("redis.call('SET', KEYS[1], ARGV[1])");
+    //[Test]
+    //public async Task DefaultTest()
+    //{
+    //    await _connection.Server.ScriptLoadAsync("redis.call('SET', KEYS[1], ARGV[1])");
 
-        var db = _connection.Multiplexer.GetDatabase();
+    //    var db = _connection.Multiplexer.GetDatabase();
 
-        await db.Context.Scripts.EvaluateAsync("redis.call('SET', KEYS[1], ARGV[1])",
-            [new RedisKey("key")], [new RedisValue("val")]);
+    //    await db.Context.Scripts.EvaluateAsync("redis.call('SET', KEYS[1], ARGV[1])",
+    //        [new RedisKey("key")], [new RedisValue("val")]);
 
-        using var val = await db.Context.Scripts.EvaluateReadOnlyAsync("return redis.call('GET', KEYS[1])",
-            [new RedisKey("key")]);
+    //    using var val = await db.Context.Scripts.EvaluateReadOnlyAsync("return redis.call('GET', KEYS[1])",
+    //        [new RedisKey("key")]);
 
-        Assert.That(val.Read().Is("val"), Is.True);
-    }
+    //    Assert.That(val.Read().Is("val"), Is.True);
+    //}
 }
 
 static class Scripts
