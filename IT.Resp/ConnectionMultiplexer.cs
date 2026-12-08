@@ -1,0 +1,3098 @@
+﻿using System;
+using System.Collections;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
+using StackExchange.Redis.Caching;
+using StackExchange.Redis.Profiling;
+
+namespace StackExchange.Redis
+{
+    /// <summary>
+    /// Represents an inter-related group of connections to redis servers.
+    /// A reference to this should be held and re-used.
+    /// </summary>
+    /// <remarks><seealso href="https://seredis.dev/PipelinesMultiplexers"/></remarks>
+    public sealed partial class ConnectionMultiplexer : IInternalConnectionMultiplexer // implies : IConnectionMultiplexer and : IDisposable
+    {
+        // This gets accessed for every received event; let's make sure we can process it "raw"
+        internal readonly byte[]? ConfigurationChangedChannel;
+        // Unique identifier used when tracing
+        internal readonly byte[] UniqueId = Guid.NewGuid().ToByteArray();
+
+        /// <summary>
+        /// Tracks overall connection multiplexer counts.
+        /// </summary>
+        internal int _connectAttemptCount = 0, _connectCompletedCount = 0, _connectionCloseCount = 0;
+        internal long syncOps, asyncOps;
+        private long syncTimeouts, asyncTimeouts, fireAndForgets;
+        private string? failureMessage, activeConfigCause;
+        private TimerToken? pulse;
+
+        private readonly Hashtable servers = new Hashtable();
+
+        // secondary identities: a node can legitimately arrive under more than one name (an address and an
+        // announced hostname), and `servers` is keyed on exact endpoint equality, so without this the same
+        // node reached by its other name becomes a second ServerEndPoint - see #2826
+        private readonly ConcurrentDictionary<EndPoint, ServerEndPoint> _serverIdentities = new();
+        private volatile ServerSnapshot _serverSnapshot = ServerSnapshot.Empty;
+
+        private volatile bool _isDisposed;
+        internal bool IsDisposed => _isDisposed;
+        internal ILogger<ConnectionMultiplexer>? Logger { get; }
+
+        private readonly bool _isSentinel;
+
+        /// <summary>Whether this multiplexer was made to talk to sentinels, rather than to the data nodes they manage.</summary>
+        internal bool IsSentinel => _isSentinel;
+
+        internal CommandMap CommandMap { get; }
+        internal EndPointCollection EndPoints { get; }
+        internal ConfigurationOptions RawConfig { get; }
+
+        /// <summary>
+        /// The client-side cache for this connection, if <see cref="ConfigurationOptions.ClientCache"/>
+        /// asked for one; <see langword="null"/> otherwise.
+        /// </summary>
+        /// <remarks>
+        /// Created with the multiplexer and never replaced, so a reader can take it without a lock. It is
+        /// emptied rather than rebuilt when a connection is lost - see <see cref="OnConnectionFailed"/>.
+        /// </remarks>
+        internal RespClientCache? ClientCache { get; }
+
+        /// <summary>
+        /// The rendered <c>SCRIPT LOAD</c> for every script this connection has sent.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>Per multiplexer, and deliberately not per endpoint.</b> An entry is the bytes of
+        /// <c>SCRIPT LOAD &lt;body&gt;</c> plus the script's SHA - pure functions of the script text and
+        /// the <see cref="CommandMap"/>, which is fixed for a multiplexer's life and cannot be changed
+        /// from outside it. So every endpoint of this multiplexer would render byte-identical entries:
+        /// scoping this to an endpoint or a bridge would mean N copies of the same arrays and N renders of
+        /// the same script, buying nothing.
+        /// </para>
+        /// <para>
+        /// <b>The per-endpoint half already exists and is somewhere else.</b> Whether a given server holds
+        /// a script is <c>ServerEndPoint.IsScriptLoaded</c>, consulted at write time through
+        /// <c>ScriptLoadGate</c> and reset by <c>FlushScriptCache</c> and the <c>RunId</c> check. That is
+        /// the only part that can go stale, which is exactly why this part never invalidates.
+        /// </para>
+        /// <para>
+        /// Unconditional, unlike <see cref="ClientCache"/>: there is nothing to configure, since an entry
+        /// cannot be wrong. A connection that never sends a script keeps an empty dictionary, and
+        /// <see cref="CommandFlags.NoScriptCache"/> is what keeps generated-per-call scripts out of it.
+        /// </para>
+        /// </remarks>
+        internal RespScriptCache ScriptCache { get; } = new();
+
+        /// <summary>
+        /// When this multiplexer is a member of a connection group, the group resolves the effective
+        /// circuit-breaker (member override, else this member's own configuration, else the group default)
+        /// and supplies it here. This deliberately does *not* write back into <see cref="RawConfig"/>: callers
+        /// may legitimately reuse a single <see cref="ConfigurationOptions"/> across multiple connections,
+        /// and a group default must not leak into an unrelated one.
+        /// </summary>
+        internal Availability.CircuitBreaker? GroupCircuitBreaker { get; private set; }
+
+        /// <summary>
+        /// Whether this multiplexer is one member of a multi-group (geo-redundant) connection.
+        /// </summary>
+        /// <remarks>
+        /// Not the same as having a group circuit breaker: that is optional configuration, while this is
+        /// membership, and something that must not run inside a group needs to know regardless of how the
+        /// group was configured.
+        /// </remarks>
+        internal bool IsGroupMember { get; private set; }
+
+        /// <summary>
+        /// The circuit-breaker that physical connections for this multiplexer should use, if any.
+        /// </summary>
+        internal Availability.CircuitBreaker? EffectiveCircuitBreaker => GroupCircuitBreaker ?? RawConfig.CircuitBreaker;
+
+        internal ServerSelectionStrategy ServerSelectionStrategy { get; }
+        ServerSelectionStrategy IInternalConnectionMultiplexer.ServerSelectionStrategy => ServerSelectionStrategy;
+        ConnectionMultiplexer IInternalConnectionMultiplexer.UnderlyingMultiplexer => this;
+
+        internal Exception? LastException { get; set; }
+
+        ConfigurationOptions IInternalConnectionMultiplexer.RawConfig => RawConfig;
+
+        private int lastReconfigiureTicks = Environment.TickCount;
+        internal long LastReconfigureSecondsAgo =>
+            unchecked(Environment.TickCount - Volatile.Read(ref lastReconfigiureTicks)) / 1000;
+
+        private int _activeHeartbeatErrors, lastHeartbeatTicks;
+        internal long LastHeartbeatSecondsAgo =>
+            pulse is null
+                ? -1
+                : unchecked(Environment.TickCount - Volatile.Read(ref lastHeartbeatTicks)) / 1000;
+
+        private static int lastGlobalHeartbeatTicks = Environment.TickCount;
+        internal static long LastGlobalHeartbeatSecondsAgo =>
+            unchecked(Environment.TickCount - Volatile.Read(ref lastGlobalHeartbeatTicks)) / 1000;
+
+        /// <inheritdoc cref="ConfigurationOptions.IncludeDetailInExceptions"/>
+        [Obsolete($"Please use {nameof(ConfigurationOptions)}.{nameof(ConfigurationOptions.IncludeDetailInExceptions)} instead - this will be removed in 4.0.", error: true)]
+        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
+        public bool IncludeDetailInExceptions
+        {
+            get => RawConfig.IncludeDetailInExceptions;
+            set => RawConfig.IncludeDetailInExceptions = value;
+        }
+
+        /// <inheritdoc cref="ConfigurationOptions.IncludePerformanceCountersInExceptions"/>
+        [Obsolete($"Please use {nameof(ConfigurationOptions)}.{nameof(ConfigurationOptions.IncludePerformanceCountersInExceptions)} instead - this will be removed in 4.0.", error: true)]
+        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
+        public bool IncludePerformanceCountersInExceptions
+        {
+            get => RawConfig.IncludePerformanceCountersInExceptions;
+            set => RawConfig.IncludePerformanceCountersInExceptions = value;
+        }
+
+        /// <summary>
+        /// Gets the synchronous timeout associated with the connections.
+        /// </summary>
+        public int TimeoutMilliseconds => RawConfig.SyncTimeout;
+
+        /// <summary>
+        /// Gets the asynchronous timeout associated with the connections.
+        /// </summary>
+        internal int AsyncTimeoutMilliseconds => RawConfig.AsyncTimeout;
+
+        /// <summary>
+        /// Gets the client-name that will be used on all new connections.
+        /// </summary>
+        /// <remarks>
+        /// We null coalesce here instead of in Options so that we don't populate it everywhere (e.g. .ToString()), given it's a default.
+        /// </remarks>
+        public string ClientName => RawConfig.ClientName ?? RawConfig.Defaults.ClientName;
+
+        /// <summary>
+        /// Gets the configuration of the connection.
+        /// </summary>
+        public string Configuration => RawConfig.ToString();
+
+        /// <summary>
+        /// Indicates whether any servers are connected.
+        /// </summary>
+        public bool IsConnected => _serverSnapshot.Any(static s => s.IsConnected);
+
+        /// <summary>
+        /// Indicates whether any servers are currently trying to connect.
+        /// </summary>
+        public bool IsConnecting => _serverSnapshot.Any(static s => s.IsConnecting);
+
+        static ConnectionMultiplexer()
+        {
+            SetAutodetectFeatureFlags();
+        }
+
+        private ConnectionMultiplexer(ConfigurationOptions configuration, ServerType? serverType = null, EndPointCollection? endpoints = null, Availability.CircuitBreaker? groupCircuitBreaker = null, Caching.CacheOptions? groupClientCache = null)
+        {
+            Interlocked.Increment(ref s_MuxerCreateCount);
+
+            GroupCircuitBreaker = groupCircuitBreaker;
+            RawConfig = configuration ?? throw new ArgumentNullException(nameof(configuration));
+            EndPoints = endpoints ?? RawConfig.EndPoints.Clone();
+            EndPoints.SetDefaultPorts(serverType, ssl: RawConfig.Ssl);
+            Logger = configuration.LoggerFactory?.CreateLogger<ConnectionMultiplexer>();
+
+            _isSentinel = serverType == ServerType.Sentinel;
+
+            var map = CommandMap = configuration.GetCommandMap(serverType);
+            if (!string.IsNullOrWhiteSpace(configuration.Password) && !configuration.TryResp3()) // RESP3 doesn't need AUTH (can issue as part of HELLO)
+            {
+                map.AssertAvailable(RedisCommand.AUTH);
+            }
+            if (!map.IsAvailable(RedisCommand.ECHO) && !map.IsAvailable(RedisCommand.PING) && !map.IsAvailable(RedisCommand.TIME))
+            {
+                // I mean really, give me a CHANCE! I need *something* to check the server is available to me...
+                // see also: SendTracer (matching logic)
+                map.AssertAvailable(RedisCommand.EXISTS);
+            }
+
+            ServerSelectionStrategy = new ServerSelectionStrategy(this);
+
+            // one cache per multiplexer, not per database or per context: the invalidations that keep it
+            // honest arrive on a connection, and a connection belongs to the multiplexer. A cache per
+            // database would have to be found from here anyway when a push lands, and a cache per context
+            // would be handed the pushes of a connection it does not own.
+            //
+            // A group member's cache comes from the group (MultiGroupOptions.ClientCache), passed alongside the
+            // configuration rather than written into it, as the group's circuit breaker is; a member's own
+            // ConfigurationOptions.ClientCache is refused by the group. Never for a sentinel connection: it holds
+            // no data to cache, and CLIENT TRACKING is not something to negotiate with a sentinel.
+            if (!_isSentinel && (groupClientCache ?? RawConfig.ClientCache) is { Enabled: true } cacheOptions)
+            {
+                ClientCache = new RespClientCache(cacheOptions, commandMap: map);
+            }
+
+            var configChannel = configuration.ConfigurationChannel;
+            if (!string.IsNullOrWhiteSpace(configChannel))
+            {
+                ConfigurationChangedChannel = Encoding.UTF8.GetBytes(configChannel);
+            }
+            lastHeartbeatTicks = Environment.TickCount;
+        }
+
+        private static ConnectionMultiplexer CreateMultiplexer(ConfigurationOptions configuration, ILogger? log, ServerType? serverType, out EventHandler<ConnectionFailedEventArgs>? connectHandler, EndPointCollection? endpoints = null, Availability.CircuitBreaker? groupCircuitBreaker = null, bool isGroupMember = false, Caching.CacheOptions? groupClientCache = null)
+        {
+            var muxer = new ConnectionMultiplexer(configuration, serverType, endpoints, groupCircuitBreaker, groupClientCache) { IsGroupMember = isGroupMember };
+            connectHandler = null;
+            if (log is not null)
+            {
+                // Create a detachable event-handler to log detailed errors if something happens during connect/handshake
+                connectHandler = (_, a) =>
+                {
+                    try
+                    {
+                        lock (log) // Keep the outer and any inner errors contiguous
+                        {
+                            var ex = a.Exception;
+                            log?.LogErrorConnectionFailed(ex, new(a.EndPoint), a.ConnectionType, a.FailureType, ex?.Message ?? "(unknown)");
+                            while ((ex = ex?.InnerException) != null)
+                            {
+                                log?.LogErrorInnerException(ex, ex.Message);
+                            }
+                        }
+                    }
+                    catch { }
+                };
+                muxer.ConnectionFailed += connectHandler;
+            }
+            return muxer;
+        }
+
+        /// <summary>
+        /// Get summary statistics associated with all servers in this multiplexer.
+        /// </summary>
+        public ServerCounters GetCounters()
+        {
+            var counters = new ServerCounters(null);
+            var snapshot = GetServerSnapshot();
+            for (int i = 0; i < snapshot.Length; i++)
+            {
+                counters.Add(snapshot[i].GetCounters());
+            }
+            return counters;
+        }
+
+        internal async Task MakePrimaryAsync(ServerEndPoint server, ReplicationChangeOptions options, TextWriter? writer)
+        {
+            _ = server ?? throw new ArgumentNullException(nameof(server));
+            var log = Logger.With(writer);
+
+            var cmd = server.GetFeatures().ReplicaCommands ? RedisCommand.REPLICAOF : RedisCommand.SLAVEOF;
+            CommandMap.AssertAvailable(cmd);
+
+            if (!RawConfig.AllowAdmin)
+            {
+                throw ExceptionFactory.AdminModeNotEnabled(RawConfig.IncludeDetailInExceptions, cmd, null, server);
+            }
+            var srv = server.GetRedisServer(null);
+            if (!srv.IsConnected)
+            {
+                throw ExceptionFactory.NoConnectionAvailable(this, null, server, GetServerSnapshot(), command: cmd);
+            }
+
+            const CommandFlags flags = CommandFlags.NoRedirect;
+
+            log?.LogInformationCheckingServerAvailable(new(srv.EndPoint));
+            try
+            {
+                await srv.PingAsync(flags).ForAwait(); // if it isn't happy, we're not happy
+            }
+            catch (Exception ex)
+            {
+                log?.LogErrorOperationFailedOnServer(ex, new(srv.EndPoint), ex.Message);
+                throw;
+            }
+
+            var nodes = _serverSnapshot; // same as GetServerSnapshot(), but doesn't force span
+            var newPrimary = Format.ToString(server.EndPoint);
+
+            // every write in here names its node, and reaches it through that node's own context
+            async Task SetTieBreakerAsync(ServerEndPoint node, RedisKey key)
+            {
+                var strings = new RespStrings(node.GetRedisServer(null).Context.Raw.WithDatabase(0));
+                await strings.SetAsync(key, newPrimary.AsRedisValue(), flags: flags | CommandFlags.FireAndForget).ForAwait();
+            }
+
+            // try and write this everywhere; don't worry if some folks reject our advances
+            if (RawConfig.TryGetTieBreaker(out var tieBreakerKey)
+                && options.HasFlag(ReplicationChangeOptions.SetTiebreaker)
+                && CommandMap.IsAvailable(RedisCommand.SET))
+            {
+                foreach (var node in nodes)
+                {
+                    if (!node.IsConnected || node.IsReplica) continue;
+                    log?.LogInformationAttemptingToSetTieBreaker(new(node.EndPoint));
+                    try
+                    {
+                        await SetTieBreakerAsync(node, tieBreakerKey).ForAwait();
+                    }
+                    catch { }
+                }
+            }
+
+            // stop replicating, promote to a standalone primary
+            log?.LogInformationMakingServerPrimary(new(srv.EndPoint));
+            try
+            {
+                await srv.ReplicaOfAsync(null, flags).ForAwait();
+            }
+            catch (Exception ex)
+            {
+                log?.LogErrorOperationFailedOnServer(ex, new(srv.EndPoint), ex.Message);
+                throw;
+            }
+
+            // also, in case it was a replica a moment ago, and hasn't got the tie-breaker yet, we re-send the tie-breaker to this one
+            if (!tieBreakerKey.IsNull && !server.IsReplica)
+            {
+                log?.LogInformationResendingTieBreaker(new(server.EndPoint));
+                try
+                {
+                    await SetTieBreakerAsync(server, tieBreakerKey).ForAwait();
+                }
+                catch { }
+            }
+
+            // There's an inherent race here in zero-latency environments (e.g. when Redis is on localhost) when a broadcast is specified
+            // The broadcast can get back from redis and trigger a reconfigure before we get a chance to get to ReconfigureAsync() below
+            // This results in running an outdated reconfiguration and the .CompareExchange() (due to already running a reconfiguration)
+            // failing...making our needed reconfiguration a no-op.
+            // If we don't block *that* run, then *our* run (at low latency) gets blocked. Then we're waiting on the
+            // ConfigurationOptions.ConfigCheckSeconds interval to identify the current (created by this method call) topology correctly.
+            var blockingReconfig = Interlocked.CompareExchange(ref activeConfigCause, "Block: Pending Primary Reconfig", null) == null;
+
+            // Try and broadcast the fact a change happened to all members
+            // We want everyone possible to pick it up.
+            // We broadcast before *and after* the change to remote members, so that they don't go without detecting a change happened.
+            // This eliminates the race of pub/sub *then* re-slaving happening, since a method both precedes and follows.
+            async Task BroadcastAsync(ServerSnapshot serverNodes)
+            {
+                if (options.HasFlag(ReplicationChangeOptions.Broadcast)
+                    && ConfigurationChangedChannel != null
+                    && CommandMap.IsAvailable(RedisCommand.PUBLISH))
+                {
+                    // as a channel, not a value: the prefix applies to this one too, or it would be published to a
+                    // name that nobody (who subscribed to the prefixed one) is listening on
+                    var channel = RedisChannel.Literal(ConfigurationChangedChannel);
+                    foreach (var node in serverNodes)
+                    {
+                        if (!node.IsConnected) continue;
+                        log?.LogInformationBroadcastingViaNode(new(node.EndPoint));
+                        // with the channel prefix, which the server context deliberately does not carry
+                        var broadcast = new RespPubSub(node.GetRedisServer(null).Context.Raw.AppendChannelPrefix(RawConfig.ChannelPrefix));
+                        await broadcast.PublishAsync(channel, newPrimary.AsRedisValue(), flags | CommandFlags.FireAndForget).ForAwait();
+                    }
+                }
+            }
+
+            // Send a message before it happens - because afterwards a new replica may be unresponsive
+            await BroadcastAsync(nodes).ForAwait();
+
+            if (options.HasFlag(ReplicationChangeOptions.ReplicateToOtherEndpoints))
+            {
+                foreach (var node in nodes)
+                {
+                    if (node == server || node.ServerType != ServerType.Standalone) continue;
+
+                    log?.LogInformationReplicatingToNode(new(node.EndPoint));
+                    await node.GetRedisServer(null).ReplicaOfAsync(server.EndPoint, flags).ForAwait();
+                }
+            }
+
+            // ...and send one after it happens - because the first broadcast may have landed on a secondary client
+            // and it can reconfigure before any topology change actually happened. This is most likely to happen
+            // in low-latency environments.
+            await BroadcastAsync(nodes).ForAwait();
+
+            // and reconfigure the muxer
+            log?.LogInformationReconfiguringAllEndpoints();
+            // Yes, there is a tiny latency race possible between this code and the next call, but it's far more minute than before.
+            // The effective gap between 0 and > 0 (likely off-box) latency is something that may never get hit here by anyone.
+            if (blockingReconfig)
+            {
+                Interlocked.Exchange(ref activeConfigCause, null);
+            }
+            if (!await ReconfigureAsync(first: false, reconfigureAll: true, log, srv.EndPoint, cause: nameof(MakePrimaryAsync)).ForAwait())
+            {
+                log?.LogInformationVerifyingConfigurationIncomplete();
+            }
+        }
+
+        /// <summary>
+        /// Wait for a given asynchronous operation to complete (or timeout).
+        /// </summary>
+        /// <param name="task">The task to wait on.</param>
+        public void Wait(Task task)
+        {
+            _ = task ?? throw new ArgumentNullException(nameof(task));
+            try
+            {
+                if (!task.Wait(TimeoutMilliseconds))
+                {
+                    throw new TimeoutException();
+                }
+            }
+            catch (AggregateException aex) when (IsSingle(aex))
+            {
+                throw aex.InnerExceptions[0];
+            }
+        }
+
+        /// <summary>
+        /// Wait for a given asynchronous operation to complete (or timeout).
+        /// </summary>
+        /// <typeparam name="T">The type contains in the task to wait on.</typeparam>
+        /// <param name="task">The task to wait on.</param>
+        public T Wait<T>(Task<T> task)
+        {
+            _ = task ?? throw new ArgumentNullException(nameof(task));
+            try
+            {
+                if (!task.Wait(TimeoutMilliseconds))
+                {
+                    throw new TimeoutException();
+                }
+            }
+            catch (AggregateException aex) when (IsSingle(aex))
+            {
+                throw aex.InnerExceptions[0];
+            }
+            return task.Result;
+        }
+
+        private static bool IsSingle(AggregateException aex)
+        {
+            try
+            {
+                return aex?.InnerExceptions.Count == 1;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Wait for the given asynchronous operations to complete (or timeout).
+        /// </summary>
+        /// <param name="tasks">The tasks to wait on.</param>
+        public void WaitAll(params Task[] tasks)
+        {
+            _ = tasks ?? throw new ArgumentNullException(nameof(tasks));
+            if (tasks.Length == 0) return;
+            if (!Task.WaitAll(tasks, TimeoutMilliseconds))
+            {
+                throw new TimeoutException();
+            }
+        }
+
+        private bool WaitAllIgnoreErrors(Task[] tasks)
+        {
+            _ = tasks ?? throw new ArgumentNullException(nameof(tasks));
+            if (tasks.Length == 0) return true;
+            var watch = ValueStopwatch.StartNew();
+            try
+            {
+                // If no error, great
+                if (Task.WaitAll(tasks, TimeoutMilliseconds)) return true;
+            }
+            catch
+            { }
+            // If we get problems, need to give the non-failing ones time to be fair and reasonable
+            for (int i = 0; i < tasks.Length; i++)
+            {
+                var task = tasks[i];
+                if (!task.IsCanceled && !task.IsCompleted && !task.IsFaulted)
+                {
+                    var remaining = TimeoutMilliseconds - watch.ElapsedMilliseconds;
+                    if (remaining <= 0) return false;
+                    try
+                    {
+                        task.Wait(remaining);
+                    }
+                    catch
+                    { }
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// An endpoint's availability for the reconfigure connect wait, when the dedicated subscription
+        /// connection is part of connecting (<see cref="ServerEndPoint.RequiresEagerSubscriptionConnection"/>):
+        /// complete only when both legs are. The subscription leg is best effort, mirroring the wait that
+        /// consumes this - its failure must not fault the endpoint's availability, because the interactive
+        /// leg decides selectability and a refused subscription dial is redialled on demand.
+        /// </summary>
+        private static async Task<string> AlsoAwaitingTheSubscriptionLeg(Task<string> connected, Task subscriptionConnected)
+        {
+            try
+            {
+                await subscriptionConnected.ForAwait();
+            }
+            catch
+            {
+            }
+            return await connected.ForAwait();
+        }
+
+        private static async Task<bool> WaitAllIgnoreErrorsAsync(string name, Task[] tasks, int timeoutMilliseconds, ILogger? log, [CallerMemberName] string? caller = null, [CallerLineNumber] int callerLineNumber = 0)
+        {
+            _ = tasks ?? throw new ArgumentNullException(nameof(tasks));
+            if (tasks.Length == 0)
+            {
+                log?.LogInformationNoTasksToAwait();
+                return true;
+            }
+            if (AllComplete(tasks))
+            {
+                log?.LogInformationAllTasksComplete();
+                return true;
+            }
+
+            var watch = ValueStopwatch.StartNew();
+            log?.LogWithThreadPoolStats($"Awaiting {tasks.Length} {name} task completion(s) for {timeoutMilliseconds}ms");
+            try
+            {
+                // if none error, great
+                var remaining = timeoutMilliseconds - watch.ElapsedMilliseconds;
+                if (remaining <= 0)
+                {
+                    log.LogWithThreadPoolStats("Timeout before awaiting for tasks");
+                    return false;
+                }
+
+                var allTasks = Task.WhenAll(tasks).ObserveErrors();
+                bool all = await allTasks.TimeoutAfter(timeoutMs: remaining).ObserveErrors().ForAwait();
+                log?.LogWithThreadPoolStats(all ? $"All {tasks.Length} {name} tasks completed cleanly" : $"Not all {name} tasks completed cleanly (from {caller}#{callerLineNumber}, timeout {timeoutMilliseconds}ms)");
+                return all;
+            }
+            catch
+            { }
+
+            // if we get problems, need to give the non-failing ones time to finish
+            // to be fair and reasonable
+            for (int i = 0; i < tasks.Length; i++)
+            {
+                var task = tasks[i];
+                if (!task.IsCanceled && !task.IsCompleted && !task.IsFaulted)
+                {
+                    var remaining = timeoutMilliseconds - watch.ElapsedMilliseconds;
+                    if (remaining <= 0)
+                    {
+                        log.LogWithThreadPoolStats("Timeout awaiting tasks");
+                        return false;
+                    }
+                    try
+                    {
+                        await task.TimeoutAfter(remaining).ObserveErrors().ForAwait();
+                    }
+                    catch
+                    { }
+                }
+            }
+            log.LogWithThreadPoolStats("Finished awaiting tasks");
+            return false;
+        }
+
+        private static bool AllComplete(Task[] tasks)
+        {
+            for (int i = 0; i < tasks.Length; i++)
+            {
+                var task = tasks[i];
+                if (!task.IsCanceled && !task.IsCompleted && !task.IsFaulted)
+                    return false;
+            }
+            return true;
+        }
+
+        internal Exception? AuthException { get; private set; }
+        internal void SetAuthSuspect(Exception authException) => AuthException ??= authException;
+
+        /// <summary>
+        /// Creates a new <see cref="ConnectionMultiplexer"/> instance.
+        /// </summary>
+        /// <param name="configuration">The string configuration to use for this multiplexer.</param>
+        /// <param name="log">The <see cref="TextWriter"/> to log to.</param>
+        public static Task<ConnectionMultiplexer> ConnectAsync(string configuration, TextWriter? log = null) =>
+            ConnectAsync(ConfigurationOptions.Parse(configuration), log);
+
+        /// <summary>
+        /// Creates a new <see cref="ConnectionMultiplexer"/> instance.
+        /// </summary>
+        /// <param name="configuration">The string configuration to use for this multiplexer.</param>
+        /// <param name="configure">Action to further modify the parsed configuration options.</param>
+        /// <param name="log">The <see cref="TextWriter"/> to log to.</param>
+        public static Task<ConnectionMultiplexer> ConnectAsync(string configuration, Action<ConfigurationOptions> configure, TextWriter? log = null) =>
+            ConnectAsync(ConfigurationOptions.Parse(configuration).Apply(configure), log);
+
+        /// <summary>
+        /// Creates a new <see cref="ConnectionMultiplexer"/> instance.
+        /// </summary>
+        /// <param name="configuration">The configuration options to use for this multiplexer.</param>
+        /// <param name="log">The <see cref="TextWriter"/> to log to.</param>
+        /// <remarks>Note: For Sentinel, do <b>not</b> specify a <see cref="ConfigurationOptions.CommandMap"/> - this is handled automatically.</remarks>
+        public static Task<ConnectionMultiplexer> ConnectAsync(ConfigurationOptions configuration, TextWriter? log = null)
+        {
+            Dependencies.Assert();
+            Validate(configuration);
+
+            return configuration.IsSentinel
+                ? SentinelPrimaryConnectAsync(configuration, log)
+                : ConnectImplAsync(configuration, log);
+        }
+
+        /// <summary>
+        /// Connect a multiplexer that is a member of a connection group, applying the group's resolved
+        /// circuit-breaker and client cache without writing them back into the caller's
+        /// <see cref="ConfigurationOptions"/> (which the caller may legitimately reuse for other connections).
+        /// </summary>
+        internal static Task<ConnectionMultiplexer> ConnectGroupMemberAsync(ConfigurationOptions configuration, TextWriter? log, Availability.CircuitBreaker? groupCircuitBreaker, Caching.CacheOptions? groupClientCache = null)
+        {
+            Dependencies.Assert();
+            Validate(configuration);
+
+            if (configuration.IsSentinel)
+            {
+                // the sentinel path builds the primary connection internally, so we cannot pass the breaker
+                // down into construction; apply it afterwards - it is picked up by subsequent physical
+                // connections, and an explicit ConfigurationOptions.CircuitBreaker still applies throughout.
+                // The cache cannot be applied afterwards (it is built with the connection), so it rides on a
+                // clone of the configuration; the sentinel connection itself never builds one (see the ctor)
+                if (groupClientCache is not null)
+                {
+                    configuration = configuration.Clone();
+                    configuration.ClientCache = groupClientCache;
+                }
+
+                return ApplyAfterConnectAsync(SentinelPrimaryConnectAsync(configuration, log), groupCircuitBreaker);
+            }
+
+            return ConnectImplAsync(configuration, log, groupCircuitBreaker: groupCircuitBreaker, isGroupMember: true, groupClientCache: groupClientCache);
+
+            static async Task<ConnectionMultiplexer> ApplyAfterConnectAsync(Task<ConnectionMultiplexer> pending, Availability.CircuitBreaker? groupCircuitBreaker)
+            {
+                var muxer = await pending.ForAwait();
+                muxer.GroupCircuitBreaker = groupCircuitBreaker;
+                muxer.IsGroupMember = true;
+                return muxer;
+            }
+        }
+
+        private static async Task<ConnectionMultiplexer> ConnectImplAsync(ConfigurationOptions configuration, TextWriter? writer = null, ServerType? serverType = null, Availability.CircuitBreaker? groupCircuitBreaker = null, bool isGroupMember = false, Caching.CacheOptions? groupClientCache = null, EndPointCollection? endpoints = null, bool synchronousConnect = false)
+        {
+            ConnectionMultiplexer? killMe = null;
+            EventHandler<ConnectionFailedEventArgs>? connectHandler = null;
+            ConnectionMultiplexer? muxer = null;
+            var configLogger = configuration.LoggerFactory?.CreateLogger<ConnectionMultiplexer>();
+            var log = configLogger.With(writer);
+            try
+            {
+                var sw = ValueStopwatch.StartNew();
+                if (synchronousConnect) log?.LogInformationConnectingSync(RuntimeInformation.FrameworkDescription, Utils.GetLibVersion());
+                else log?.LogInformationConnectingAsync(RuntimeInformation.FrameworkDescription, Utils.GetLibVersion());
+
+                muxer = CreateMultiplexer(configuration, log, serverType, out connectHandler, endpoints: endpoints, groupCircuitBreaker: groupCircuitBreaker, isGroupMember: isGroupMember, groupClientCache: groupClientCache);
+                killMe = muxer;
+                Interlocked.Increment(ref muxer._connectAttemptCount);
+                var configure = muxer.ReconfigureAsync(first: true, reconfigureAll: false, log, null, "connect").ObserveErrors();
+                if (synchronousConnect && !configure.IsCompleted
+                    && !await configure.TimeoutAfter(muxer.SyncConnectTimeout(true)).ForAwait())
+                {
+                    // The public sync Sentinel boundary retains ConnectImpl's soft timeout, without blocking a
+                    // worker inside the shared async core. Reconfigure keeps running on the returned multiplexer.
+                    var ex = ExceptionFactory.UnableToConnect(muxer, "ConnectTimeout");
+                    if (configuration.AbortOnConnectFail) throw ex;
+                    muxer.LastException = ex;
+                    muxer.Logger?.LogErrorSyncConnectTimeout(ex, ex.Message);
+                }
+                else if (!await configure.ForAwait())
+                {
+                    throw ExceptionFactory.UnableToConnect(muxer, muxer.failureMessage);
+                }
+                killMe = null;
+                Interlocked.Increment(ref muxer._connectCompletedCount);
+
+                await muxer.ConnectEndpointsAsync().ForAwait();
+                await muxer.SubscribeCacheInvalidationAsync().ForAwait();
+
+                if (muxer.ServerSelectionStrategy.ServerType == ServerType.Sentinel)
+                {
+                    // Initialize the Sentinel handlers
+                    muxer.InitializeSentinel(log);
+                }
+
+                var afterConnect = configuration.AfterConnectAsync(muxer, s => log?.LogInformationAfterConnect(s)).ObserveErrors();
+                if (synchronousConnect) await afterConnect.TimeoutAfter(muxer.SyncConnectTimeout(true)).ForAwait();
+                else await afterConnect.ForAwait();
+
+                log?.LogInformationTotalConnectTime(sw.ElapsedMilliseconds);
+
+                return muxer;
+            }
+            finally
+            {
+                if (connectHandler != null && muxer != null) muxer.ConnectionFailed -= connectHandler;
+                if (killMe != null) try { await killMe.DisposeAsync().ForAwait(); } catch { }
+                if (log is TextWriterLogger twLogger) twLogger.Release();
+            }
+        }
+
+        /// <summary>Open whatever the configured <see cref="ConnectMode"/> says to open, before returning.</summary>
+        /// <remarks>
+        /// <b>The core's sockets are the only ones the client opens</b>, so this is what decides how many
+        /// exist after connecting. While the v3 core still dialled every endpoint of its own, anything
+        /// opened here was a socket IN ADDITION to that, which is why the default was
+        /// <see cref="ConnectMode.Lazy"/> until the v3 core stopped dialling; see design notes 9d, D2.1/D2.8
+        /// and <c>ConfigurationOptions.ConnectMode</c> for the default now.
+        /// <para>
+        /// Never allowed to fail the connect: <c>ReconfigureAsync</c> has already decided whether this
+        /// multiplexer connected, against the same servers, and a second opinion could only disagree with it.
+        /// </para>
+        /// </remarks>
+        private Task ConnectEndpointsAsync()
+            => Connections.ConnectEagerlyAsync(RawConfig.ConnectMode);
+
+        private static void Validate([NotNull] ConfigurationOptions? config)
+        {
+            if (config is null)
+            {
+                throw new ArgumentNullException(nameof(config));
+            }
+            if (config.EndPoints.Count == 0)
+            {
+                throw new ArgumentException("No endpoints specified", nameof(config));
+            }
+        }
+
+        /// <summary>
+        /// Creates a new <see cref="ConnectionMultiplexer"/> instance.
+        /// </summary>
+        /// <param name="configuration">The string configuration to use for this multiplexer.</param>
+        /// <param name="log">The <see cref="TextWriter"/> to log to.</param>
+        public static ConnectionMultiplexer Connect(string configuration, TextWriter? log = null) =>
+            Connect(ConfigurationOptions.Parse(configuration), log);
+
+        /// <summary>
+        /// Creates a new <see cref="ConnectionMultiplexer"/> instance.
+        /// </summary>
+        /// <param name="configuration">The string configuration to use for this multiplexer.</param>
+        /// <param name="configure">Action to further modify the parsed configuration options.</param>
+        /// <param name="log">The <see cref="TextWriter"/> to log to.</param>
+        public static ConnectionMultiplexer Connect(string configuration, Action<ConfigurationOptions> configure, TextWriter? log = null) =>
+            Connect(ConfigurationOptions.Parse(configuration).Apply(configure), log);
+
+        /// <summary>
+        /// Creates a new <see cref="ConnectionMultiplexer"/> instance.
+        /// </summary>
+        /// <param name="configuration">The configuration options to use for this multiplexer.</param>
+        /// <param name="log">The <see cref="TextWriter"/> to log to.</param>
+        /// <remarks>Note: For Sentinel, do <b>not</b> specify a <see cref="ConfigurationOptions.CommandMap"/> - this is handled automatically.</remarks>
+        public static ConnectionMultiplexer Connect(ConfigurationOptions configuration, TextWriter? log = null)
+        {
+            Dependencies.Assert();
+            Validate(configuration);
+
+            return configuration.IsSentinel
+                ? SentinelPrimaryConnect(configuration, log)
+                : ConnectImpl(configuration, log);
+        }
+
+        private static ConnectionMultiplexer ConnectImpl(ConfigurationOptions configuration, TextWriter? writer, ServerType? serverType = null, EndPointCollection? endpoints = null)
+        {
+            IDisposable? killMe = null;
+            EventHandler<ConnectionFailedEventArgs>? connectHandler = null;
+            ConnectionMultiplexer? muxer = null;
+            var configLogger = configuration.LoggerFactory?.CreateLogger<ConnectionMultiplexer>();
+            var log = configLogger.With(writer);
+            try
+            {
+                var sw = ValueStopwatch.StartNew();
+                log?.LogInformationConnectingSync(RuntimeInformation.FrameworkDescription, Utils.GetLibVersion());
+
+                muxer = CreateMultiplexer(configuration, log, serverType, out connectHandler, endpoints);
+                killMe = muxer;
+                Interlocked.Increment(ref muxer._connectAttemptCount);
+                // note that task has timeouts internally, so it might take *just over* the regular timeout
+                var task = muxer.ReconfigureAsync(first: true, reconfigureAll: false, log, null, "connect");
+
+                if (task.Wait(muxer.SyncConnectTimeout(true)))
+                {
+                    // completed promptly - we can check the outcome; hard failures
+                    // (such as password problems) should be reported promptly - it
+                    // won't magically start working
+                    if (!task.Result) throw ExceptionFactory.UnableToConnect(muxer, muxer.failureMessage);
+                }
+                else
+                {
+                    // incomplete - most likely slow initial connection; optionally
+                    // allow a soft failure mode
+                    task.ObserveErrors();
+                    if (muxer.RawConfig.AbortOnConnectFail)
+                    {
+                        throw ExceptionFactory.UnableToConnect(muxer, "ConnectTimeout");
+                    }
+                    else
+                    {
+                        var ex = ExceptionFactory.UnableToConnect(muxer, "ConnectTimeout");
+                        muxer.LastException = ex;
+                        muxer.Logger?.LogErrorSyncConnectTimeout(ex, ex.Message);
+                    }
+                }
+
+                killMe = null;
+                Interlocked.Increment(ref muxer._connectCompletedCount);
+
+                muxer.ConnectEndpointsAsync().Wait(muxer.SyncConnectTimeout(true));
+                muxer.SubscribeCacheInvalidationAsync().Wait(muxer.SyncConnectTimeout(true));
+
+                if (muxer.ServerSelectionStrategy.ServerType == ServerType.Sentinel)
+                {
+                    // Initialize the Sentinel handlers
+                    muxer.InitializeSentinel(log);
+                }
+
+                configuration.AfterConnectAsync(muxer, s => log?.LogInformationAfterConnect(s)).Wait(muxer.SyncConnectTimeout(true));
+
+                log?.LogInformationTotalConnectTime(sw.ElapsedMilliseconds);
+
+                return muxer;
+            }
+            finally
+            {
+                if (connectHandler != null && muxer != null) muxer.ConnectionFailed -= connectHandler;
+                if (killMe != null) try { killMe.Dispose(); } catch { }
+                if (log is TextWriterLogger twLogger) twLogger.Release();
+            }
+        }
+
+        ReadOnlySpan<ServerEndPoint> IInternalConnectionMultiplexer.GetServerSnapshot() => _serverSnapshot.AsSpan();
+        internal ReadOnlySpan<ServerEndPoint> GetServerSnapshot() => _serverSnapshot.AsSpan();
+        internal ReadOnlyMemory<ServerEndPoint> GetServerSnaphotMemory() => _serverSnapshot.AsMemory();
+
+        /// <summary>
+        /// Two servers found to be the same node under different names, and which of them survives the merge.
+        /// </summary>
+        /// <remarks>
+        /// A named struct rather than a tuple on purpose: the library must not reference <c>ValueTuple</c>
+        /// (asserted by <c>SanityChecks.ValueTupleNotReferenced</c>, since it would add a facade dependency on
+        /// the down-level targets).
+        /// </remarks>
+        private readonly struct DuplicateServers(ServerEndPoint survivor, ServerEndPoint loser)
+        {
+            public ServerEndPoint Survivor { get; } = survivor;
+            public ServerEndPoint Loser { get; } = loser;
+        }
+
+        internal sealed class ServerSnapshot : IEnumerable<ServerEndPoint>
+        {
+            public static ServerSnapshot Empty { get; } = new ServerSnapshot(Array.Empty<ServerEndPoint>(), 0);
+            private ServerSnapshot(ServerEndPoint[] endpoints, int count)
+            {
+                _endpoints = endpoints;
+                _count = count;
+            }
+            private readonly ServerEndPoint[] _endpoints;
+            private readonly int _count;
+            public ReadOnlySpan<ServerEndPoint> AsSpan() => new ReadOnlySpan<ServerEndPoint>(_endpoints, 0, _count);
+            public ReadOnlyMemory<ServerEndPoint> AsMemory() => new ReadOnlyMemory<ServerEndPoint>(_endpoints, 0, _count);
+
+            internal ServerSnapshot Add(ServerEndPoint value)
+            {
+                if (value == null)
+                {
+                    return this;
+                }
+
+                ServerEndPoint[] nextEndpoints;
+                if (_endpoints.Length > _count)
+                {
+                    nextEndpoints = _endpoints;
+                }
+                else
+                {
+                    // no more room; need a new array
+                    int newLen = _endpoints.Length << 1;
+                    if (newLen == 0) newLen = 4;
+                    nextEndpoints = new ServerEndPoint[newLen];
+                    _endpoints.CopyTo(nextEndpoints, 0);
+                }
+                nextEndpoints[_count] = value;
+                return new ServerSnapshot(nextEndpoints, _count + 1);
+            }
+
+            /// <summary>
+            /// Returns a snapshot without <paramref name="value"/>, or this one if it was not present.
+            /// </summary>
+            /// <remarks>
+            /// Unlike <see cref="Add"/> this can never reuse the existing array. Add is allowed to write into
+            /// spare capacity because older readers hold a smaller count and so never observe the new slot;
+            /// removal would have to *shift* elements a concurrent reader may be part-way through enumerating,
+            /// so it always allocates a compacted copy.
+            /// </remarks>
+            internal ServerSnapshot Remove(ServerEndPoint value)
+            {
+                if (value is null) return this;
+
+                int index = -1;
+                for (int i = 0; i < _count; i++)
+                {
+                    if (ReferenceEquals(_endpoints[i], value))
+                    {
+                        index = i;
+                        break;
+                    }
+                }
+                if (index < 0) return this;
+
+                var next = new ServerEndPoint[Math.Max(_count - 1, 1)];
+                if (index > 0) Array.Copy(_endpoints, 0, next, 0, index);
+                if (index < _count - 1) Array.Copy(_endpoints, index + 1, next, index, _count - 1 - index);
+                return new ServerSnapshot(next, _count - 1);
+            }
+
+            internal EndPoint[] GetEndPoints()
+            {
+                if (_count == 0) return Array.Empty<EndPoint>();
+
+                var arr = new EndPoint[_count];
+                for (int i = 0; i < _count; i++)
+                {
+                    arr[i] = _endpoints[i].EndPoint;
+                }
+                return arr;
+            }
+
+            public Enumerator GetEnumerator() => new(_endpoints, _count);
+            IEnumerator<ServerEndPoint> IEnumerable<ServerEndPoint>.GetEnumerator() => GetEnumerator();
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+            public struct Enumerator : IEnumerator<ServerEndPoint>
+            {
+                private readonly ServerEndPoint[] _endpoints;
+                private readonly Func<ServerEndPoint, bool>? _predicate;
+                private readonly int _count;
+                private int _index;
+
+                public ServerEndPoint Current { get; private set; }
+
+                object IEnumerator.Current => Current;
+
+                public bool MoveNext()
+                {
+                    while (_index < _count && ++_index < _count)
+                    {
+                        Current = _endpoints[_index];
+                        if (_predicate is null || _predicate(Current))
+                        {
+                            return true;
+                        }
+                    }
+                    Current = default!;
+                    return false;
+                }
+                void IDisposable.Dispose() { }
+                void IEnumerator.Reset()
+                {
+                    _index = -1;
+                    Current = default!;
+                }
+
+                public Enumerator(ServerEndPoint[] endpoints, int count, Func<ServerEndPoint, bool>? predicate = null)
+                {
+                    _index = -1;
+                    _endpoints = endpoints;
+                    _count = count;
+                    _predicate = predicate;
+                    Current = default!;
+                }
+            }
+
+            public int Count => _count;
+
+            public bool Any(Func<ServerEndPoint, bool>? predicate = null)
+            {
+                if (_count > 0)
+                {
+                    if (predicate is null) return true;
+                    foreach (var item in AsSpan()) // span for bounds elision
+                    {
+                        if (predicate(item)) return true;
+                    }
+                }
+                return false;
+            }
+
+            public ServerSnapshotFiltered Where(CommandFlags flags)
+            {
+                var effectiveFlags = flags & (CommandFlags.DemandMaster | CommandFlags.DemandReplica);
+                return effectiveFlags switch
+                {
+                    CommandFlags.DemandMaster => Where(static s => !s.IsReplica),
+                    CommandFlags.DemandReplica => Where(static s => s.IsReplica),
+                    _ => Where(null!),
+                    // note we don't need to consider "both", since the composition of the flags-enum precludes that
+                };
+            }
+
+            public ServerSnapshotFiltered Where(Func<ServerEndPoint, bool> predicate)
+                => new ServerSnapshotFiltered(_endpoints, _count, predicate);
+
+            public readonly struct ServerSnapshotFiltered : IEnumerable<ServerEndPoint>
+            {
+                private readonly ServerEndPoint[] _endpoints;
+                private readonly Func<ServerEndPoint, bool>? _predicate;
+                private readonly int _count;
+
+                public ServerSnapshotFiltered(ServerEndPoint[] endpoints, int count, Func<ServerEndPoint, bool>? predicate)
+                {
+                    _endpoints = endpoints;
+                    _count = count;
+                    _predicate = predicate;
+                }
+
+                public Enumerator GetEnumerator() => new(_endpoints, _count, _predicate);
+                IEnumerator<ServerEndPoint> IEnumerable<ServerEndPoint>.GetEnumerator() => GetEnumerator();
+                IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+            }
+        }
+
+        // callers of this member are looking up a server they expect to exist (tests, connection-id probes),
+        // so the provenance is all but unreachable - Configured is the conservative choice if it ever is
+        // reached, since it is the one value that cannot cause a later prune
+        ServerEndPoint IInternalConnectionMultiplexer.GetServerEndPoint(EndPoint endpoint)
+            => GetServerEndPoint(endpoint, ServerProvenance.Configured);
+
+        /// <summary>
+        /// Finds an existing server by any identity it is known to answer to, without creating one.
+        /// </summary>
+        internal ServerEndPoint? TryResolveServerEndPoint(EndPoint? endpoint)
+        {
+            if (endpoint is null) return null;
+            if (servers[endpoint] is ServerEndPoint exact) return exact;
+
+            // a retired server may still be referenced by an alias for a moment; never hand one back, or the
+            // caller receives something whose connections are gone
+            return _serverIdentities.TryGetValue(endpoint, out var byIdentity) && !byIdentity.IsDisposed
+                ? byIdentity
+                : null;
+        }
+
+        // bumped once per applied cluster topology; absence is measured in these rather than in time, so a
+        // quiet client cannot age an endpoint out simply by not reconfiguring
+        private int _topologyGeneration;
+
+        /// <summary>
+        /// How many consecutive topology generations a server must be missing from before it may be pruned.
+        /// A single reply is one node's view, so one absence is not evidence.
+        /// </summary>
+        private const int PruneAfterMissingGenerations = 3;
+
+        /// <summary>
+        /// Records which servers the freshly-applied topology listed, and retires those which have been absent
+        /// long enough - and which nothing depends on.
+        /// </summary>
+        internal async Task ApplyTopologyGenerationAsync(ClusterTopology topology, ILogger? log = null)
+        {
+            if (topology is null) return;
+
+            var generation = Interlocked.Increment(ref _topologyGeneration);
+
+            // resolve the listed nodes to servers we hold, by any identity. More than one distinct server for
+            // one node-id is a duplicate: the same process reached under two names, which costs a second
+            // socket and splits backlog and subscription state across the pair
+            var seen = new HashSet<ServerEndPoint>();
+            List<DuplicateServers>? merge = null;
+            foreach (var node in topology.Nodes)
+            {
+                ServerEndPoint? survivor = null;
+                foreach (var identity in node.Identities)
+                {
+                    if (TryResolveServerEndPoint(identity) is not { } server) continue;
+
+                    if (survivor is null)
+                    {
+                        // Identities is ordered with the form the answering node advertised first, so the
+                        // earliest match is also the deployment's stated preference
+                        survivor = server;
+                    }
+                    else if (!ReferenceEquals(survivor, server))
+                    {
+                        // ...unless one of them was configured: those may never be retired, so they win
+                        var pair = server.Provenance == ServerProvenance.Configured
+                            ? new DuplicateServers(server, survivor)
+                            : new DuplicateServers(survivor, server);
+                        survivor = pair.Survivor;
+                        (merge ??= new()).Add(pair);
+                    }
+                }
+
+                if (survivor is not null)
+                {
+                    // the identity list is ordered with the deployment's stated dial preference first; when that
+                    // form is a hostname and the survivor dials something else, the node is held by a companion
+                    // address - typically the pod IP from CLUSTER NODES, which may be unreachable from the
+                    // client or reused after a restart (#3309) - and the hostname is also the form TLS can
+                    // validate (#2826). Re-home it: adopt a server at the preferred form and retire the one
+                    // dialing the companion address. Running here, on every applied topology, is what makes the
+                    // preference hold however the companion server came to exist (a MOVED redirect, a NODES-only
+                    // refresh, state inherited from an earlier preference) - not just on first discovery. A
+                    // configured endpoint stays: the user's explicit seed may never be retired.
+                    if (node.PreferredDialEndPoint is DnsEndPoint preferred
+                        && survivor.Provenance != ServerProvenance.Configured
+                        && !Equals(survivor.EndPoint, preferred))
+                    {
+                        // exactForm: the preferred name may still be aliased to the companion server - that
+                        // alias is the state being repaired, so resolution must not follow it here
+                        var adopted = GetServerEndPoint(preferred, ServerProvenance.ClusterTopology, log, exactForm: true);
+                        if (!ReferenceEquals(adopted, survivor))
+                        {
+                            (merge ??= new()).Add(new DuplicateServers(adopted, survivor));
+                            survivor = adopted;
+                        }
+                    }
+
+                    survivor.OnSeenInTopology(generation);
+                    seen.Add(survivor);
+
+                    // every name this node answers to now resolves to the survivor, so a caller holding the
+                    // retired one keeps working rather than breaking
+                    foreach (var identity in node.Identities)
+                    {
+                        if (servers[identity] is null) _serverIdentities[identity] = survivor;
+                    }
+                }
+            }
+
+            if (merge is not null)
+            {
+                foreach (var pair in merge)
+                {
+                    var survivor = pair.Survivor;
+                    var loser = pair.Loser;
+                    if (loser.IsDisposed || loser.Provenance == ServerProvenance.Configured) continue;
+                    log?.LogInformationMergingDuplicateServer(new(loser.EndPoint), new(survivor.EndPoint));
+                    _serverIdentities[loser.EndPoint] = survivor;
+                    await RetireServerAsync(loser, "duplicate of " + Format.ToString(survivor.EndPoint), log: log).ForAwait();
+                    seen.Add(loser); // already handled; do not also consider it for pruning
+                }
+            }
+
+            List<ServerEndPoint>? prune = null;
+            foreach (var server in GetServerSnapshot())
+            {
+                if (seen.Contains(server) || server.IsDisposed) continue;
+
+                // only cluster-discovered nodes may be pruned by cluster absence: a configured endpoint is the
+                // seed we need to bootstrap after a full rotation, and sentinel-discovered nodes are listed by
+                // a source that did not run here
+                if (server.Provenance != ServerProvenance.ClusterTopology) continue;
+
+                var missingFor = server.OnMissingFromTopology(generation);
+                if (missingFor < PruneAfterMissingGenerations || !server.IsIdle()) continue;
+
+                (prune ??= new List<ServerEndPoint>()).Add(server);
+            }
+
+            if (prune is null) return;
+            foreach (var server in prune)
+            {
+                log?.LogInformationPruningServer(new(server.EndPoint), PruneAfterMissingGenerations);
+                await RetireServerAsync(server, "absent from topology", log: log).ForAwait();
+            }
+        }
+
+        /// <summary>
+        /// Drains and removes a server: it stops being selected, finishes what it owes, then is forgotten -
+        /// including every secondary identity that pointed at it.
+        /// </summary>
+        /// <remarks>
+        /// The single spelling of retirement, deliberately: topology pruning, duplicate merging, and the
+        /// endpoint handoffs of the maintenance-notification work all want the same drain-then-close, and
+        /// having one of them reach for <see cref="ServerEndPoint.Dispose"/> instead would abandon in-flight
+        /// commands.
+        /// </remarks>
+        internal async Task RetireServerAsync(ServerEndPoint server, string reason, TimeSpan? drainTimeout = null, ILogger? log = null)
+        {
+            if (server is null) return;
+
+            await server.RetireAsync(reason, drainTimeout ?? TimeSpan.FromSeconds(5), log).ForAwait();
+
+            // ...and the new core's connection to it, which would otherwise reconnect and resurrect the
+            // server it belongs to; see RespConnectionManager.RetireEndpointAsync
+            if (ConnectionsIfCreated is { } core) await core.RetireEndpointAsync(server.EndPoint).ForAwait();
+
+            lock (servers)
+            {
+                // by endpoint, not by scanning: the server is keyed on exactly one
+                if (ReferenceEquals(servers[server.EndPoint], server))
+                {
+                    servers.Remove(server.EndPoint);
+                }
+                _serverSnapshot = _serverSnapshot.Remove(server);
+            }
+
+            // ...and drop the aliases, or a later lookup resolves to something disposed
+            foreach (var pair in _serverIdentities)
+            {
+                if (ReferenceEquals(pair.Value, server))
+                {
+                    _serverIdentities.TryRemove(pair.Key, out _);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Records the additional names a known node answers to, so that reaching it by any of them resolves
+        /// to the one <see cref="ServerEndPoint"/>. Deliberately does not create anything: a node we have
+        /// never heard of is a matter for discovery, not for identity.
+        /// </summary>
+        internal void RegisterServerIdentities(ClusterTopology topology)
+        {
+            foreach (var node in topology.Nodes)
+            {
+                // resolve via any identity we already hold; if we know the node at all, the rest are aliases
+                ServerEndPoint? known = null;
+                foreach (var identity in node.Identities)
+                {
+                    if ((known = TryResolveServerEndPoint(identity)) is not null) break;
+                }
+                if (known is null) continue;
+
+                foreach (var identity in node.Identities)
+                {
+                    if (servers[identity] is not null) continue; // already a server in its own right
+                    if (_serverIdentities.TryAdd(identity, known))
+                    {
+                        Trace($"Identity {Format.ToString(identity)} -> {Format.ToString(known.EndPoint)}");
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Finds the server for an endpoint, creating it if we do not have one.
+        /// </summary>
+        /// <remarks>
+        /// <paramref name="provenance"/> is deliberately required: it decides what may later retire the
+        /// server, and a defaulted value means a new call site silently inherits a policy it never considered.
+        /// It only takes effect when this call *creates* - an endpoint we already hold keeps the provenance it
+        /// was created with, and one named in the configuration is <see cref="ServerProvenance.Configured"/>
+        /// regardless of what is passed here.
+        /// </remarks>
+        [return: NotNullIfNotNull(nameof(endpoint))]
+        internal ServerEndPoint? GetServerEndPoint(
+            EndPoint? endpoint,
+            ServerProvenance provenance,
+            ILogger? log = null,
+            bool activate = true,
+            bool exactForm = false)
+        {
+            if (endpoint == null) return null;
+
+            // exactForm: a server keyed at this endpoint, created if absent, never one reached through an
+            // identity alias - for the caller whose job is to repair what an alias currently points at
+            var server = (ServerEndPoint?)servers[endpoint] ?? (exactForm ? null : TryResolveServerEndPoint(endpoint));
+            if (server == null)
+            {
+                bool isNew = false;
+                lock (servers)
+                {
+                    server = (ServerEndPoint?)servers[endpoint];
+                    if (server == null)
+                    {
+                        if (_isDisposed) throw new ObjectDisposedException(ToString());
+
+                        server = new ServerEndPoint(this, endpoint, provenance);
+                        servers.Add(endpoint, server);
+                        isNew = true;
+                        _serverSnapshot = _serverSnapshot.Add(server);
+                    }
+                }
+                // spin up the connection if this is new
+                if (isNew && activate)
+                {
+                    ActivateServer(server, log);
+                }
+            }
+            return server;
+        }
+
+        // the heartbeat timer holds only a WEAK reference to the multiplexer, so that a multiplexer the
+        // caller has dropped can be collected; the heartbeat then notices and stops the timer
+        private sealed class TimerToken : IDisposable
+        {
+            private TimerToken(ConnectionMultiplexer muxer)
+            {
+                _weakRef = new(muxer);
+            }
+            private Timer? _timer;
+            public void SetTimer(Timer timer) => _timer = timer;
+
+            private readonly WeakReference<ConnectionMultiplexer> _weakRef;
+
+            private static readonly TimerCallback Heartbeat = state =>
+            {
+                var token = (TimerToken)state!;
+                if (token._weakRef.TryGetTarget(out var muxer))
+                {
+                    muxer.OnHeartbeat();
+                }
+                else
+                {
+                    // the muxer got disposed from out of us; kill the timer
+                    token.Dispose();
+                }
+            };
+
+            internal static TimerToken Create(ConnectionMultiplexer connection)
+            {
+                var token = new TimerToken(connection);
+                var heartbeatMilliseconds = (int)connection.RawConfig.HeartbeatInterval.TotalMilliseconds;
+                var timer = new Timer(Heartbeat, token, heartbeatMilliseconds, heartbeatMilliseconds);
+                token.SetTimer(timer);
+                return token;
+            }
+
+            public void Dispose()
+            {
+                var tmp = _timer;
+                _timer = null;
+                if (tmp is not null) try { tmp.Dispose(); } catch { }
+            }
+        }
+
+        private int _nextTopologyRefreshTicks; // 0 until the first heartbeat schedules one
+
+        /// <summary>How far apart two clients' refreshes are spread; not configurable, because nobody needs to tune it.</summary>
+        private const int TopologyRefreshJitterMilliseconds = 30_000;
+
+        /// <summary>
+        /// Re-reads the topology on a long timer, as a backstop for a change that nothing reported.
+        /// </summary>
+        /// <remarks>
+        /// Every other refresh path is event-driven: a redirect, an announcement, a notification, or a
+        /// connection failing. They cover almost everything between them - the case left over is an endpoint
+        /// that is reachable, completes a handshake, and is no longer part of the deployment, which produces
+        /// none of those signals and so was previously invisible for the lifetime of the multiplexer.
+        /// <para>
+        /// Two things keep the cost honest. The interval is long (30 minutes by default), and each client
+        /// picks its own phase within a 30-second jitter on every cycle, so a fleet started together does not
+        /// stay in step. Beyond that this is the ordinary refresh path, which already declines while another
+        /// is in flight.
+        /// </para>
+        /// <para>
+        /// The first interval is measured from the first heartbeat rather than from construction, so nothing
+        /// is read on behalf of a multiplexer that is created, used briefly and disposed.
+        /// </para>
+        /// </remarks>
+        private void CheckTopologyRefreshDue(int now)
+        {
+            var seconds = RawConfig.TopologyRefreshSeconds;
+            if (seconds <= 0 || _isDisposed) return;
+
+            var next = Volatile.Read(ref _nextTopologyRefreshTicks);
+            if (next == 0)
+            {
+                Interlocked.CompareExchange(ref _nextTopologyRefreshTicks, ScheduleTopologyRefresh(now, seconds), 0);
+                return;
+            }
+
+            if (unchecked(now - next) < 0) return; // not due yet
+
+            // reschedule *before* refreshing, and only if nobody else got there first: a refresh that takes
+            // longer than a heartbeat must not queue a second one behind it
+            if (Interlocked.CompareExchange(ref _nextTopologyRefreshTicks, ScheduleTopologyRefresh(now, seconds), next) != next) return;
+
+            ReconfigureIfNeeded(null, fromBroadcast: false, "periodic topology refresh");
+        }
+
+        private static int ScheduleTopologyRefresh(int now, int seconds)
+        {
+            var due = unchecked(now + (seconds * 1000) + ServerSelectionStrategy.SharedRandom.Next(TopologyRefreshJitterMilliseconds));
+            return due == 0 ? 1 : due; // zero means "not scheduled", so never land on it
+        }
+
+        internal void OnHeartbeat()
+        {
+            try
+            {
+                int now = Environment.TickCount;
+                Interlocked.Exchange(ref lastHeartbeatTicks, now);
+                Interlocked.Exchange(ref lastGlobalHeartbeatTicks, now);
+                Trace("heartbeat");
+
+                // dead cache entries hold their memory until something comes back for them; nothing does,
+                // for a key that is never read again. The cache decides whether it is actually due.
+                ClientCache?.SweepIfDue();
+
+                CheckTopologyRefreshDue(now);
+                if (_isSentinel)
+                {
+                    CheckManagedPrimariesDemoted();
+                    CheckManagedReplicasDue(now);
+                }
+                ProcessRetiringSubscriptions();
+                RetryFailedSubscriptions();
+
+                // the core's endpoints, for the same reason the snapshot below is pulsed: a late reply
+                // announces itself to nobody, so noticing one is work that happens on a clock.
+                //
+                // EVERY core over this multiplexer, not just the one it built for itself. Suites that
+                // exercised the new surface without the engine flag used to construct their own beside it,
+                // and an unpulsed core is one that claims to enforce timeouts (`HeartbeatDriven`) and does
+                // not - so a stalled command waits for the operation backstop (if enabled at all) instead of failing
+                // at its own timeout. That turned one wedged connection into every test queued behind it:
+                // measured once at eleven failures and 143-second waits where the configured timeout was 5s.
+                PulseCores();
+            }
+            catch (Exception ex)
+            {
+                if (Interlocked.CompareExchange(ref _activeHeartbeatErrors, 1, 0) == 0)
+                {
+                    try
+                    {
+                        OnInternalError(ex);
+                    }
+                    finally
+                    {
+                        Interlocked.Exchange(ref _activeHeartbeatErrors, 0);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Obtain a pub/sub subscriber connection to the specified server.
+        /// </summary>
+        /// <param name="asyncState">The async state object to pass to the created <see cref="RedisSubscriber"/>.</param>
+        public ISubscriber GetSubscriber(object? asyncState = null)
+        {
+            if (!RawConfig.Proxy.SupportsPubSub())
+            {
+                throw new NotSupportedException($"The pub/sub API is not available via {RawConfig.Proxy}");
+            }
+            return new RedisSubscriber(this, asyncState);
+        }
+
+        /// <summary>
+        /// Applies common DB number defaults and rules.
+        /// </summary>
+        internal int ApplyDefaultDatabase(int db)
+        {
+            if (db == -1)
+            {
+                db = RawConfig.DefaultDatabase.GetValueOrDefault();
+            }
+            else if (db < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(db));
+            }
+
+            if (db != 0 && !RawConfig.Proxy.SupportsDatabases())
+            {
+                throw new NotSupportedException($"{RawConfig.Proxy} only supports database 0");
+            }
+
+            return db;
+        }
+
+        /// <summary>
+        /// Obtain an interactive connection to a database inside redis.
+        /// </summary>
+        /// <param name="db">The ID to get a database for.</param>
+        /// <param name="asyncState">The async state to pass into the resulting database.</param>
+        public IDatabase GetDatabase(int db = -1, object? asyncState = null)
+        {
+            db = ApplyDefaultDatabase(db);
+
+            // if there's no async-state, and the DB is suitable, we can hand out a re-used instance
+            return (asyncState == null && db <= MaxCachedDatabaseInstance)
+                ? GetCachedDatabaseInstance(db)
+                : Surface(db, asyncState);
+        }
+
+        /// <summary>A database over the new core's connections.</summary>
+        /// <remarks>
+        /// No fallback: there was one while the surface could still hand a command it had not moved to the shipped
+        /// <c>RedisDatabase</c>, and every member has moved; the old database went with the old core.
+        /// </remarks>
+        private IDatabase Surface(int database, object? asyncState)
+            => new RedisDatabase(Connections.GetDatabase(database), this, asyncState);
+
+        private RespConnectionManager? _newCore;
+
+        /// <summary>Pulse the core, which is what makes its timeout claim (<c>HeartbeatDriven</c>) true.</summary>
+        /// <remarks>
+        /// Only one that exists: a core not yet built has nothing in flight, and the loser of a racing
+        /// construction (see <see cref="Connections"/>) holds nothing to time out.
+        /// </remarks>
+        private void PulseCores() => ConnectionsIfCreated?.OnHeartbeat();
+
+        /// <summary>The new core, but only if something has already built it.</summary>
+        /// <remarks>
+        /// For callers that want to act on it WITHOUT bringing it into existence - asking whether it holds
+        /// a connection should not be the thing that gives it one.
+        /// </remarks>
+        internal RespConnectionManager? ConnectionsIfCreated => Volatile.Read(ref _newCore);
+
+        /// <summary>The new core over this multiplexer, created on first use.</summary>
+        /// <remarks>
+        /// One per multiplexer, sharing its topology, script cache and subscription registry - it owns only
+        /// the connections it opens. Racing constructions are resolved by discarding the loser rather than
+        /// locking: it holds nothing until something sends through it, so the one that does not win has
+        /// nothing to release.
+        /// </remarks>
+        internal RespConnectionManager Connections
+        {
+            get
+            {
+                var existing = Volatile.Read(ref _newCore);
+                if (existing is not null) return existing;
+
+                var created = new RespConnectionManager(this);
+                return Interlocked.CompareExchange(ref _newCore, created, null) ?? created;
+            }
+        }
+
+        // DB zero is stored separately, since 0-only is a massively common use-case
+        internal const int MaxCachedDatabaseInstance = 16; // 17 items - [0,16]
+        // Side note: "databases 16" is the default in redis.conf; happy to store one extra to get nice alignment etc
+        private IDatabase? dbCacheZero;
+        private IDatabase[]? dbCacheLow;
+        private IDatabase GetCachedDatabaseInstance(int db) // note that we already trust db here; only caller checks range
+        {
+            // Note: we don't need to worry about *always* returning the same instance.
+            // If two threads ask for db 3 at the same time, it is OK for them to get
+            // different instances, one of which (arbitrarily) ends up cached for later use.
+            if (db == 0)
+            {
+                return dbCacheZero ??= Surface(0, null);
+            }
+            var arr = dbCacheLow ??= new IDatabase[MaxCachedDatabaseInstance];
+            return arr[db - 1] ??= Surface(db, null);
+        }
+
+        /// <summary>
+        /// Compute the hash-slot of a specified key.
+        /// </summary>
+        /// <param name="key">The key to get a hash slot ID for.</param>
+        [OverloadResolutionPriority(1)] // strings and byte arrays convert implicitly to both RedisKey and RedisChannel; keep binding them to this one
+        public int HashSlot(RedisKey key) => ServerSelectionStrategy.HashSlot(key);
+
+        /// <summary>
+        /// Compute the hash-slot of a specified channel, as used by this client to route it in a cluster; this accounts
+        /// for <see cref="ConfigurationOptions.ChannelPrefix"/>, and for key-routed channels (such as
+        /// <see cref="RedisChannel.KeySpaceSingleKey(in RedisKey, int)"/>) being routed by their key.
+        /// </summary>
+        /// <param name="channel">The channel to get a hash slot ID for.</param>
+        /// <remarks>
+        /// This reflects the slot this client routes the channel to (including plain literal and pattern channels,
+        /// where it determines which node the client subscribes on), rather than a server-side slot constraint.
+        /// Returns <c>-1</c> when not connected to a cluster or for multi-node channels (such as
+        /// <see cref="RedisChannel.KeySpacePattern(in RedisKey, int?)"/> and
+        /// <see cref="RedisChannel.KeySpacePrefix(in RedisKey, int?)"/>), which are subscribed on every node.
+        /// </remarks>
+        public int HashSlot(RedisChannel channel) => ServerSelectionStrategy.HashSlot(channel);
+
+        internal ServerEndPoint? AnyServer(ServerType serverType, uint startOffset, RedisCommand command, CommandFlags flags, bool allowDisconnected)
+        {
+            var tmp = GetServerSnapshot();
+            int len = tmp.Length;
+            ServerEndPoint? fallback = null;
+            for (int i = 0; i < len; i++)
+            {
+                var server = tmp[(int)(((uint)i + startOffset) % len)];
+                if (server != null && server.ServerType.IsRoutableAs(serverType) && server.IsSelectable(command, allowDisconnected))
+                {
+                    if (server.IsReplica)
+                    {
+                        switch (flags)
+                        {
+                            case CommandFlags.DemandReplica:
+                            case CommandFlags.PreferReplica:
+                                return server;
+                            case CommandFlags.PreferMaster:
+                                fallback = server;
+                                break;
+                        }
+                    }
+                    else
+                    {
+                        switch (flags)
+                        {
+                            case CommandFlags.DemandMaster:
+                            case CommandFlags.PreferMaster:
+                                return server;
+                            case CommandFlags.PreferReplica:
+                                fallback = server;
+                                break;
+                        }
+                    }
+                }
+            }
+            return fallback;
+        }
+
+        /// <summary>
+        /// Obtain a configuration API for an individual server.
+        /// </summary>
+        /// <param name="host">The host to get a server for.</param>
+        /// <param name="port">The port for <paramref name="host"/> to get a server for.</param>
+        /// <param name="asyncState">The async state to pass into the resulting <see cref="RedisServer"/>.</param>
+        public IServer GetServer(string host, int port, object? asyncState = null) =>
+            GetServer(Format.ParseEndPoint(host, port), asyncState);
+
+        /// <summary>
+        /// Obtain a configuration API for an individual server.
+        /// </summary>
+        /// <param name="hostAndPort">The "host:port" string to get a server for.</param>
+        /// <param name="asyncState">The async state to pass into the resulting <see cref="RedisServer"/>.</param>
+        public IServer GetServer(string hostAndPort, object? asyncState = null) =>
+            Format.TryParseEndPoint(hostAndPort, out var ep)
+                ? GetServer(ep, asyncState)
+                : throw new ArgumentException($"The specified host and port could not be parsed: {hostAndPort}", nameof(hostAndPort));
+
+        /// <summary>
+        /// Obtain a configuration API for an individual server.
+        /// </summary>
+        /// <param name="host">The host to get a server for.</param>
+        /// <param name="port">The port for <paramref name="host"/> to get a server for.</param>
+        public IServer GetServer(IPAddress host, int port) => GetServer(new IPEndPoint(host, port));
+
+        /// <summary>
+        /// Obtain a configuration API for an individual server.
+        /// </summary>
+        /// <param name="endpoint">The endpoint to get a server for.</param>
+        /// <param name="asyncState">The async state to pass into the resulting <see cref="RedisServer"/>.</param>
+        public IServer GetServer(EndPoint? endpoint, object? asyncState = null)
+        {
+            _ = endpoint ?? throw new ArgumentNullException(nameof(endpoint));
+            if (!RawConfig.Proxy.SupportsServerApi())
+            {
+                throw new NotSupportedException($"The server API is not available via {RawConfig.Proxy}");
+            }
+            var server = TryResolveServerEndPoint(endpoint) ?? throw new ArgumentException("The specified endpoint is not defined", nameof(endpoint));
+            return server.GetRedisServer(asyncState);
+        }
+
+        /// <inheritdoc cref="IConnectionMultiplexer.GetServer(RedisKey, object, CommandFlags)"/>
+#pragma warning disable RS0026
+        public IServer GetServer(RedisKey key, object? asyncState = null, CommandFlags flags = CommandFlags.None)
+#pragma warning restore RS0026
+        {
+            // We'll spoof the GET command for this; we're not supporting ad-hoc access to the pub/sub channel, because: bad things.
+            // Any read-only-replica vs writable-primary concerns should be managed by the caller via "flags"; the default is PreferPrimary.
+            // Note that ServerSelectionStrategy treats "null" (default) keys as NoSlot, aka Any.
+            return (SelectServer(RedisCommand.GET, flags, key) ?? Throw()).GetRedisServer(asyncState);
+
+            [DoesNotReturn]
+            static ServerEndPoint Throw() => throw new InvalidOperationException("It was not possible to resolve a connection to the server owning the specified key");
+        }
+
+        /// <summary>
+        /// Obtain configuration APIs for all servers in this multiplexer.
+        /// </summary>
+        public IServer[] GetServers()
+        {
+            var snapshot = GetServerSnapshot();
+            var result = new IServer[snapshot.Length];
+            for (var i = 0; i < snapshot.Length; i++)
+            {
+                result[i] = snapshot[i].GetRedisServer(null);
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// Get the hash-slot associated with a given key, if applicable.
+        /// This can be useful for grouping operations.
+        /// </summary>
+        /// <param name="key">The <see cref="RedisKey"/> to determine the hash slot for.</param>
+        public int GetHashSlot(RedisKey key) => ServerSelectionStrategy.HashSlot(key);
+
+        /// <summary>
+        /// The number of operations that have been performed on all connections.
+        /// </summary>
+        public long OperationCount
+        {
+            get
+            {
+                long total = 0;
+                var snapshot = GetServerSnapshot();
+                for (int i = 0; i < snapshot.Length; i++) total += snapshot[i].OperationCount;
+                return total;
+            }
+        }
+
+        internal uint LatencyTicks { get; private set; } = uint.MaxValue;
+
+        // note that the RedisChannel->byte[] converter is always direct, so this is not an alloc
+        // (we deal with channels far less frequently, so pay the encoding cost up-front)
+        internal byte[] ChannelPrefix => ((byte[]?)RawConfig.ChannelPrefix) ?? [];
+
+        /// <summary>
+        /// Reconfigure the current connections based on the existing configuration.
+        /// </summary>
+        /// <param name="log">The <see cref="TextWriter"/> to log to.</param>
+        public bool Configure(TextWriter? log = null)
+        {
+            // Note we expect ReconfigureAsync to internally allow [n] duration,
+            // so to avoid near misses, here we wait 2*[n].
+            var task = ReconfigureAsync(first: false, reconfigureAll: true, Logger.With(log), null, "configure");
+            if (!task.Wait(SyncConnectTimeout(false)))
+            {
+                task.ObserveErrors();
+                if (RawConfig.AbortOnConnectFail)
+                {
+                    throw new TimeoutException();
+                }
+                else
+                {
+                    LastException = new TimeoutException("ConnectTimeout");
+                }
+                return false;
+            }
+            return task.Result;
+        }
+
+        /// <summary>
+        /// Reconfigure the current connections based on the existing configuration.
+        /// </summary>
+        /// <param name="log">The <see cref="TextWriter"/> to log to.</param>
+        public async Task<bool> ConfigureAsync(TextWriter? log = null)
+        {
+            return await ReconfigureAsync(first: false, reconfigureAll: true, Logger.With(log), null, "configure").ObserveErrors().ForAwait();
+        }
+
+        internal int SyncConnectTimeout(bool forConnect)
+        {
+            int retryCount = forConnect ? RawConfig.ConnectRetry : 1;
+            if (retryCount <= 0) retryCount = 1;
+
+            int timeout = RawConfig.ConnectTimeout;
+            if (timeout >= int.MaxValue / retryCount) return int.MaxValue;
+
+            timeout *= retryCount;
+            if (timeout >= int.MaxValue - 500) return int.MaxValue;
+            return timeout + Math.Min(500, timeout);
+        }
+
+        /// <summary>
+        /// Provides a text overview of the status of all connections.
+        /// </summary>
+        public string GetStatus()
+        {
+            using var sw = new StringWriter();
+            GetStatus(sw);
+            return sw.ToString();
+        }
+
+        /// <summary>
+        /// Provides a text overview of the status of all connections.
+        /// </summary>
+        /// <param name="log">The <see cref="TextWriter"/> to log to.</param>
+        public void GetStatus(TextWriter log) => GetStatus(new TextWriterLogger(log, null));
+
+        internal void GetStatus(ILogger? log)
+        {
+            if (log == null) return;
+
+            var tmp = GetServerSnapshot();
+            log.LogInformationEndpointSummaryHeader();
+            foreach (var server in tmp)
+            {
+                log.LogInformationServerSummary(server.Summary(), server.GetCounters(), server.GetProfile());
+            }
+            log.LogInformationTimeoutsSummary(
+                Volatile.Read(ref syncTimeouts),
+                Volatile.Read(ref asyncTimeouts),
+                Volatile.Read(ref fireAndForgets),
+                LastHeartbeatSecondsAgo);
+        }
+
+        private void ActivateAllServers(ILogger? log)
+        {
+            foreach (var server in GetServerSnapshot())
+            {
+                ActivateServer(server, log);
+            }
+        }
+
+        /// <summary>
+        /// Starts establishing the connections for a server, as far as <c>ConnectMode</c> asks.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Idempotent: a server that already has connections keeps them, so this is safe to call on
+        /// anything we are about to depend on being connected.
+        /// </para>
+        /// <para>
+        /// The dedicated subscription connection - always under RESP2, and under RESP3 unless
+        /// <see cref="ConfigurationOptions.SharedSubscriptionConnection"/> is enabled (#3264) - is only dialled here
+        /// when there is something for it to do straight away: the library's own configuration channel, which nothing
+        /// else will ever dial for, or subscriptions that already exist and may need to move to this endpoint (see
+        /// <see cref="ServerEndPoint.RequiresEagerSubscriptionConnection"/>). Otherwise it is dialled on first use, so
+        /// an application that never subscribes never pays for the second socket - or for its reconnect on every
+        /// failover (#3310).
+        /// </para>
+        /// </remarks>
+        internal static void ActivateServer(ServerEndPoint server, ILogger? log)
+        {
+            // the core dials - HERE, because "activate this server" is what this method means, and a
+            // caller that says it expects the server to come up. When the v3 bridges stopped dialling
+            // this had to take their place. Doing it only in ReconfigureAsync's loop left an
+            // explicit ActivateServer dialling nothing at all, so a waiter on an undialled server could
+            // never be completed (InertClusterNodeUnitTests.WaitingOnAnUndialledServerCannotComplete).
+            //
+            // Eager only: Discover wants exactly one connection for the whole deployment, and which one
+            // is a decision for the pass that can see them all, so that case stays in the loop. An inert
+            // node never reaches here, which is what keeps it undialled.
+            if (server.Multiplexer.RawConfig.ConnectMode == ConnectMode.Eager)
+            {
+                server.Multiplexer.Connections.DialEndpointSoon(server.EndPoint);
+            }
+
+            if (server.RequiresEagerSubscriptionConnection)
+            {
+                // the configuration channel is subscribed by CONNECTING rather than by anyone asking for it -
+                // see the method's own notes, including its known cost
+                server.Multiplexer.Connections.DialSubscriptionSocketIfRequired(server.EndPoint);
+            }
+        }
+
+        private int _lastReadOnlyRoleCheckTicks;
+
+        /// <summary>
+        /// Rate limit for <see cref="ServerEndPoint.OnReadOnlyReply"/>: at most one role re-read a second, however
+        /// many writes are refused meanwhile.
+        /// </summary>
+        internal bool TryClaimReadOnlyRoleCheck()
+        {
+            var now = Environment.TickCount;
+            var last = Volatile.Read(ref _lastReadOnlyRoleCheckTicks);
+            if (last != 0 && unchecked(now - last) < 1000) return false;
+            return Interlocked.CompareExchange(ref _lastReadOnlyRoleCheckTicks, now == 0 ? 1 : now, last) == last;
+        }
+
+        /// <summary>
+        /// Claims the reconfigure gate without running a reconfigure, so that work that must not interleave with
+        /// one (such as <see cref="SwitchPrimaryAsync"/> rewriting the endpoint list) can make its pre-checks and its
+        /// side effects atomic with respect to competing reconfigures. A successful claim MUST be handed to
+        /// <see cref="ReconfigureAsync(bool, bool, ILogger, EndPoint, string, bool, CommandFlags, bool)"/> with
+        /// <c>claimed: true</c> (which releases it however it exits), or released via
+        /// <see cref="ReleaseReconfigureClaim"/> - a leaked claim refuses every later reconfigure.
+        /// </summary>
+        internal bool TryClaimReconfigure(string cause) =>
+            Interlocked.CompareExchange(ref activeConfigCause, cause, null) == null;
+
+        /// <summary>Releases a claim taken by <see cref="TryClaimReconfigure"/> that was never handed to a reconfigure.</summary>
+        internal void ReleaseReconfigureClaim() => Interlocked.Exchange(ref activeConfigCause, null);
+
+        internal bool ReconfigureIfNeeded(EndPoint? blame, bool fromBroadcast, string cause, bool publishReconfigure = false, CommandFlags flags = CommandFlags.None)
+        {
+            if (fromBroadcast)
+            {
+                OnConfigurationChangedBroadcast(blame!);
+            }
+            string? activeCause = Volatile.Read(ref activeConfigCause);
+            if (activeCause is null)
+            {
+                bool reconfigureAll = fromBroadcast || publishReconfigure;
+                Trace("Configuration change detected; checking nodes", "Configuration");
+                ReconfigureAsync(first: false, reconfigureAll, Logger, blame, cause, publishReconfigure, flags).ObserveErrors();
+                return true;
+            }
+            else
+            {
+                Trace("Configuration change skipped; already in progress via " + activeCause, "Configuration");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Triggers a reconfigure of this multiplexer.
+        /// This re-assessment of all server endpoints to get the current topology and adjust, the same as if we had first connected.
+        /// </summary>
+        public Task<bool> ReconfigureAsync(string reason) =>
+            ReconfigureAsync(first: false, reconfigureAll: false, log: Logger, blame: null, cause: reason);
+
+        internal async Task<bool> ReconfigureAsync(bool first, bool reconfigureAll, ILogger? log, EndPoint? blame, string cause, bool publishReconfigure = false, CommandFlags publishReconfigureFlags = CommandFlags.None, bool claimed = false)
+        {
+            if (_isDisposed)
+            {
+                // a caller-held claim must not leak: nothing else would ever release it
+                if (claimed) ReleaseReconfigureClaim();
+                throw new ObjectDisposedException(ToString());
+            }
+            bool showStats = log is not null;
+
+            bool ranThisCall = false;
+            try
+            {
+                // Note that we *always* exchange the reason (first one counts) to prevent duplicate runs;
+                // claimed means the caller already owns the gate (TryClaimReconfigure) and we run under - and
+                // release - that claim
+                ranThisCall = claimed || Interlocked.CompareExchange(ref activeConfigCause, cause, null) == null;
+
+                if (!ranThisCall)
+                {
+                    log?.LogInformationReconfigurationInProgress(activeConfigCause, cause);
+                    return false;
+                }
+                Trace("Starting reconfiguration...");
+                Trace(blame != null, "Blaming: " + Format.ToString(blame));
+                Interlocked.Exchange(ref lastReconfigiureTicks, Environment.TickCount);
+
+                log?.LogInformationConfiguration(new(RawConfig));
+
+                if (first)
+                {
+                    if (RawConfig.ResolveDns && EndPoints.HasDnsEndPoints())
+                    {
+                        var dns = EndPoints.ResolveEndPointsAsync(this, log).ObserveErrors();
+                        if (!await dns.TimeoutAfter(TimeoutMilliseconds).ForAwait())
+                        {
+                            throw new TimeoutException("Timeout resolving endpoints");
+                        }
+                    }
+                    foreach (var endpoint in EndPoints)
+                    {
+                        GetServerEndPoint(endpoint, ServerProvenance.Configured, log, activate: false);
+                    }
+                    ActivateAllServers(log);
+                }
+                int attemptsLeft = first ? RawConfig.ConnectRetry : 1;
+
+                bool healthy = false;
+                do
+                {
+                    if (first)
+                    {
+                        attemptsLeft--;
+                    }
+                    int standaloneCount = 0, clusterCount = 0, sentinelCount = 0;
+                    var endpoints = EndPoints;
+                    bool useTieBreakers = RawConfig.TryGetTieBreaker(out var tieBreakerKey);
+                    log?.LogInformationUniqueNodesSpecified(endpoints.Count, useTieBreakers ? "with" : "without");
+
+                    if (endpoints.Count == 0)
+                    {
+                        throw new InvalidOperationException("No nodes to consider");
+                    }
+                    List<ServerEndPoint> primaries = new List<ServerEndPoint>(endpoints.Count);
+
+                    ServerEndPoint[]? servers = null;
+                    bool encounteredConnectedClusterServer = false;
+                    ValueStopwatch? watch = null;
+
+                    int iterCount = first ? 2 : 1;
+                    // This is fix for https://github.com/seredis/StackExchange.Redis/issues/300
+                    // auto discoverability of cluster nodes is made synchronous.
+                    // We try to connect to endpoints specified inside the user provided configuration
+                    // and when we encounter an endpoint to which we are able to successfully connect,
+                    // we get the list of cluster nodes from that endpoint and try to proactively connect
+                    // to listed nodes instead of relying on auto configure.
+                    for (int iter = 0; iter < iterCount; ++iter)
+                    {
+                        if (endpoints == null) break;
+
+                        var available = new Task<string>[endpoints.Count];
+                        servers = new ServerEndPoint[available.Length];
+
+                        // Discover means ONE connection for the whole pass, and the dial below is
+                        // fire-and-forget - so "has anything connected yet?" cannot be the test; by the
+                        // time the second endpoint is reached the first one's socket is still opening
+                        var dialledOne = false;
+
+                        for (int i = 0; i < available.Length; i++)
+                        {
+                            Trace("Testing: " + Format.ToString(endpoints[i]));
+
+                            var server = GetServerEndPoint(endpoints[i], ServerProvenance.ClusterTopology);
+                            // server.ReportNextFailure();
+                            servers[i] = server;
+
+                            // never wait on a server without making sure something is dialling it: GetServerEndPoint
+                            // only activates what it *creates*, so a server already held *inert* - addressable but
+                            // deliberately never dialled - arrives here with nothing dialling it, and the wait below then has
+                            // nothing that can ever complete it. The whole connect burns its ConnectTimeout and then
+                            // reports the node as unresponsive, which is how #3232 presented.
+                            //
+                            // This is an invariant guard rather than the fix for that: the route that produced it -
+                            // discovery classing a slot-map node as serving nothing - is corrected at source in
+                            // GetEndpointsFromClusterNodes, and no test here fails without this line. Kept because
+                            // the cost is one idempotent call and the failure mode is a silent stall.
+                            //
+                            // It used to say when it fired, since a guard that repairs the state in silence hides
+                            // any *new* route into it behind a connect that simply works. But the question it
+                            // asked - "did something reach here with no bridge?" - was about v3 activation; once
+                            // the bridges stopped dialling, a missing bridge was the normal state for every
+                            // endpoint, so the warning fired for all of them and meant nothing, and it went
+                            // (InertClusterNodeUnitTests asserts the absence of exactly this line).
+                            ActivateServer(server, log);
+
+                            // ...and the core's connection for this endpoint, which is the one that
+                            // will carry the commands. It has to be kicked HERE and nowhere earlier: the
+                            // multiplexer has no endpoints until this method has resolved them, so an
+                            // eager dial before this point iterates an empty list and silently does
+                            // nothing - measured as `muxerEndpoints=0`. Fire-and-forget, because the wait
+                            // below is the thing that waits, and its establish completes the waiter that
+                            // `OnConnectedAsync` is about to hand out.
+                            //
+                            // ...and only as much as ConnectMode asked for. Lazy means nothing is opened
+                            // until a command needs it, and Discover means ONE connection - which is
+                            // enough, because one handshake maps the whole deployment. Dialling every
+                            // endpoint regardless made Lazy unobservable, which RespConnectionStateTests
+                            // reads as "Lazy should open nothing" against a core that had opened six.
+                            // Eager is handled inside ActivateServer above; this is only the Discover
+                            // case, which needs the whole pass in view to pick one endpoint
+                            if (RawConfig.ConnectMode == ConnectMode.Discover && !dialledOne)
+                            {
+                                dialledOne = true;
+                                Connections.DialEndpointSoon(server.EndPoint);
+                            }
+
+                            // This awaits either the endpoint's initial connection, or a tracer if we're already connected
+                            // (which is the reconfigure case, except second iteration which is only for newly discovered cluster members).
+                            var isFirstIteration = iter == 0;
+                            var connected = server.OnConnectedAsync(log, sendTracerIfConnected: isFirstIteration, autoConfigureIfConnected: reconfigureAll);
+
+                            // ...and the subscription leg, when it is part of connecting rather than on-demand:
+                            // ActivateServer above dialled it for the library's own configuration channel (or for
+                            // subscriptions that must be re-placed), but that dial is fire-and-forget, so released
+                            // on the interactive leg alone this wait lets ConnectAsync return a multiplexer whose
+                            // own broadcast channel is still dialling - which on a loaded machine it still is
+                            // (ConfigurationChannelOpensSubscriptionConnectionEagerly's CI failures). The v3 core
+                            // made its connect monitors wait on exactly this (#3310); here the monitors keep their
+                            // single-leg meaning - reconnect consumers want the interactive leg, and gating them
+                            // re-times subscription re-placement against one-shot publishes (Resp3DowngradeTests) -
+                            // and only this connect wait broadens.
+                            available[i] = server.RequiresEagerSubscriptionConnection
+                                ? AlsoAwaitingTheSubscriptionLeg(connected, Connections.SubscriptionConnectedAsync(server.EndPoint))
+                                : connected;
+                        }
+
+                        // One topology read per pass, by the core that owns the connections - replacing the
+                        // v3 AutoConfigureAsync sweep rather than joining it, which is why it is not
+                        // per endpoint. Before the loop below, deliberately: that loop reads IsReplica to
+                        // decide which servers are primaries, so a role repaired afterwards would be a
+                        // reconfiguration that disagrees with itself.
+                        //
+                        // ...and BEFORE the wait, not after it, because the refresh only uses connections
+                        // that are already live and the wait is bounded by ConnectTimeout: a reconfigure
+                        // prompted by a node going AWAY spent that whole wait dialling the very node that
+                        // is gone before asking the healthy ones where the slots went, so a failover's
+                        // write outage was detection + ConnectTimeout instead of detection (the #3323
+                        // investigation). A pass that starts with nothing live gets its answer from the
+                        // handshakes this wait completes - a first connection asks CLUSTER SLOTS itself
+                        // when there is no map or it is suspect - and the second iteration (new cluster
+                        // members) refreshes again over whatever iteration one established.
+                        //
+                        // Ownership is tested rather than assumed. This core can dial lazily, so a deployment
+                        // nobody has sent a command to may have nothing open here, and then the per-server
+                        // reads below are the only thing that can answer; "refreshing" from a core with no
+                        // connections sends nothing and reports success, which is how
+                        // MaintenanceTopologyRefreshTests and PeriodicTopologyRefreshTests came to count
+                        // zero CLUSTER commands for a pass that was supposed to re-read the topology.
+                        if (ConnectionsIfCreated is { HasAnyInteractiveConnection: true } refreshing)
+                        {
+                            await refreshing.RefreshTopologyAsync(log).ForAwait();
+                        }
+
+                        watch ??= ValueStopwatch.StartNew();
+                        var remaining = RawConfig.ConnectTimeout - watch.Value.ElapsedMilliseconds;
+                        log?.LogInformationAllowingEndpointsToRespond(available.Length, TimeSpan.FromMilliseconds(remaining));
+                        Trace("Allowing endpoints " + TimeSpan.FromMilliseconds(remaining) + " to respond...");
+                        var allConnected = await WaitAllIgnoreErrorsAsync("available", available, remaining, log).ForAwait();
+
+                        if (!allConnected)
+                        {
+                            // If we failed, log the details so we can debug why per connection
+                            for (var i = 0; i < servers.Length; i++)
+                            {
+                                var server = servers[i];
+                                var task = available[i];
+                                var bs = server.GetBridgeStatus(ConnectionType.Interactive);
+
+                                log?.LogInformationServerStatus(i, new(server), task.Status, bs.MessagesSinceLastHeartbeat, bs.Connection.MessagesSentAwaitingResponse, bs.Connection.BytesAvailableOnSocket, bs.MessagesSinceLastHeartbeat, bs.IsWriterActive, bs.Connection.BytesInReadPipe, bs.Connection.BytesInWritePipe, bs.BacklogStatus, bs.Connection.ReadStatus, bs.Connection.WriteStatus);
+                            }
+                        }
+
+                        log?.LogInformationEndpointSummary();
+                        // Log current state after await
+                        foreach (var server in servers)
+                        {
+                            log?.LogInformationEndpointState(new(server.EndPoint), server.InteractiveConnectionState, server.SubscriptionConnectionStateDescription);
+                        }
+
+                        log?.LogInformationTaskSummary();
+
+                        EndPointCollection? updatedClusterEndpointCollection = null;
+                        for (int i = 0; i < available.Length; i++)
+                        {
+                            var task = available[i];
+                            var server = servers[i];
+                            Trace(Format.ToString(endpoints[i]) + ": " + task.Status);
+                            if (task.IsFaulted)
+                            {
+                                server.SetUnselectable(UnselectableFlags.DidNotRespond);
+                                var aex = task.Exception!;
+                                foreach (var ex in aex.InnerExceptions)
+                                {
+                                    log?.LogErrorServerFaulted(ex, new(server), ex.Message);
+                                    failureMessage = ex.Message;
+                                }
+                            }
+                            else if (task.IsCanceled)
+                            {
+                                server.SetUnselectable(UnselectableFlags.DidNotRespond);
+                                log?.LogInformationConnectTaskCanceled(new(server));
+                            }
+                            else if (task.IsCompleted)
+                            {
+                                if (task.Result != "Disconnected")
+                                {
+                                    server.ClearUnselectable(UnselectableFlags.DidNotRespond);
+                                    log?.LogInformationServerReturnedSuccess(new(server), server.ServerType, server.IsReplica ? "replica" : "primary", task.Result);
+
+                                    // Count the server types
+                                    switch (server.ServerType)
+                                    {
+                                        case ServerType.Twemproxy:
+                                        case ServerType.Envoyproxy:
+                                        case ServerType.Standalone:
+                                            standaloneCount++;
+                                            break;
+                                        case ServerType.Sentinel:
+                                            sentinelCount++;
+                                            break;
+                                        case ServerType.Cluster:
+                                            clusterCount++;
+                                            break;
+                                    }
+
+                                    if (clusterCount > 0 && !encounteredConnectedClusterServer && CommandMap.IsAvailable(RedisCommand.CLUSTER))
+                                    {
+                                        // We have encountered a connected server with a cluster type for the first time.
+                                        // so we will get list of other nodes from this server using "CLUSTER NODES" command
+                                        // and try to connect to these other nodes in the next iteration
+                                        encounteredConnectedClusterServer = true;
+                                        updatedClusterEndpointCollection = await GetEndpointsFromClusterNodes(server, log).ForAwait();
+                                    }
+
+                                    // Set the server UnselectableFlags and update primaries list
+                                    switch (server.ServerType)
+                                    {
+                                        case ServerType.Twemproxy:
+                                        case ServerType.Envoyproxy:
+                                        case ServerType.Sentinel:
+                                        case ServerType.Standalone:
+                                        case ServerType.Cluster:
+                                            server.ClearUnselectable(UnselectableFlags.ServerType);
+                                            if (server.IsReplica)
+                                            {
+                                                server.ClearUnselectable(UnselectableFlags.RedundantPrimary);
+                                            }
+                                            else
+                                            {
+                                                primaries.Add(server);
+                                            }
+                                            break;
+                                        default:
+                                            server.SetUnselectable(UnselectableFlags.ServerType);
+                                            break;
+                                    }
+                                }
+                                else
+                                {
+                                    server.SetUnselectable(UnselectableFlags.DidNotRespond);
+                                    log?.LogInformationServerReturnedIncorrectly(new(server));
+                                }
+                            }
+                            else
+                            {
+                                server.SetUnselectable(UnselectableFlags.DidNotRespond);
+                                log?.LogInformationServerDidNotRespond(new(server), task.Status);
+                            }
+                        }
+
+                        if (encounteredConnectedClusterServer)
+                        {
+                            endpoints = updatedClusterEndpointCollection;
+                        }
+                        else
+                        {
+                            break; // We do not want to repeat the second iteration
+                        }
+                    }
+
+                    // A server *saying* it is a cluster is not enough to route as one: that needs a slot map, and
+                    // proxied deployments can announce "cluster" while refusing every CLUSTER subcommand (AMR with
+                    // the Enterprise clustering policy, #3284). With no map there is nothing to route by and the
+                    // only thing cluster mode would add is rejecting cross-slot commands client-side, which the
+                    // proxy would have accepted. The map is never cleared once populated, so an established
+                    // cluster whose refresh is refused (#3275) keeps routing as one.
+                    bool noSlotMap = ServerSelectionStrategy.IsSlotMapEmpty;
+                    if (clusterCount > 0 && noSlotMap)
+                    {
+                        log?.LogInformationClusterWithoutSlotMap(clusterCount);
+                    }
+
+                    if (clusterCount == 0 || noSlotMap)
+                    {
+                        // Set the serverSelectionStrategy
+                        if (RawConfig.Proxy == Proxy.Twemproxy)
+                        {
+                            ServerSelectionStrategy.ServerType = ServerType.Twemproxy;
+                        }
+                        else if (RawConfig.Proxy == Proxy.Envoyproxy)
+                        {
+                            ServerSelectionStrategy.ServerType = ServerType.Envoyproxy;
+                        }
+                        else if (standaloneCount == 0 && sentinelCount > 0)
+                        {
+                            ServerSelectionStrategy.ServerType = ServerType.Sentinel;
+                            if (!first)
+                            {
+                                // A sentinel connection whose initial connect soft-failed (AbortOnConnectFail=false) is
+                                // only now reaching a sentinel; the connect path that would have wired up the sentinel
+                                // handlers has long since returned. (The first connect leaves that to ConnectImpl.)
+                                InitializeSentinel(log);
+                            }
+                        }
+                        else if (standaloneCount > 0 || clusterCount > 0)
+                        {
+                            ServerSelectionStrategy.ServerType = ServerType.Standalone;
+                        }
+
+                        // If multiple primaries are detected, nominate the preferred one
+                        // ...but not if the type of server we're connected to supports and expects multiple primaries
+                        // ...for those cases, we want to allow sending to any primary endpoint.
+                        if (ServerSelectionStrategy.ServerType.HasSinglePrimary())
+                        {
+                            var preferred = NominatePreferredPrimary(log, servers!, useTieBreakers, primaries);
+                            foreach (var primary in primaries)
+                            {
+                                if (primary == preferred || primary.IsReplica)
+                                {
+                                    log?.LogInformationClearingAsRedundantPrimary(new(primary));
+                                    primary.ClearUnselectable(UnselectableFlags.RedundantPrimary);
+                                }
+                                else
+                                {
+                                    log?.LogInformationSettingAsRedundantPrimary(new(primary));
+                                    primary.SetUnselectable(UnselectableFlags.RedundantPrimary);
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        ServerSelectionStrategy.ServerType = ServerType.Cluster;
+                        log?.LogInformationClusterSlotsCovered(ServerSelectionStrategy.CountCoveredSlots(), ServerSelectionStrategy.TotalSlots);
+
+                        // a cluster has many primaries by design; if we routed as standalone before the map
+                        // arrived, the nomination above may have marked all but one of them redundant
+                        foreach (var primary in primaries)
+                        {
+                            primary.ClearUnselectable(UnselectableFlags.RedundantPrimary);
+                        }
+                    }
+                    if (!first)
+                    {
+                        // Calling the sync path here because it's all fire and forget
+                        long subscriptionChanges = EnsureSubscriptions(CommandFlags.FireAndForget);
+                        if (subscriptionChanges == 0)
+                        {
+                            log?.LogInformationNoSubscriptionChanges();
+                        }
+                        else
+                        {
+                            log?.LogInformationSubscriptionsAttemptingReconnect(subscriptionChanges);
+                        }
+                    }
+                    if (showStats)
+                    {
+                        GetStatus(log);
+                    }
+
+                    string? stormLog = GetStormLog();
+                    if (!string.IsNullOrWhiteSpace(stormLog))
+                    {
+                        log?.LogInformationStormLog(stormLog!);
+                    }
+                    healthy = standaloneCount != 0 || clusterCount != 0 || sentinelCount != 0;
+                    if (first && !healthy && attemptsLeft > 0)
+                    {
+                        // nothing to reset by hand - the endpoint executors retry on their own policy - but this IS the
+                        // retry v3 announced with event 38, so it is still said
+                        log?.LogInformationResettingFailingConnections();
+                        log?.LogInformationRetryingAttempts(attemptsLeft);
+                    }
+                    // WTF("?: " + attempts);
+                }
+                while (first && !healthy && attemptsLeft > 0);
+
+                if (first && RawConfig.AbortOnConnectFail && !healthy)
+                {
+                    return false;
+                }
+                if (first)
+                {
+                    log?.LogInformationStartingHeartbeat();
+                    pulse = TimerToken.Create(this);
+                }
+                if (publishReconfigure)
+                {
+                    try
+                    {
+                        log?.LogInformationBroadcastingReconfigure();
+                        PublishReconfigureImpl(publishReconfigureFlags);
+                    }
+                    catch
+                    { }
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Trace(ex.Message);
+                throw;
+            }
+            finally
+            {
+                Trace("Exiting reconfiguration...");
+                if (ranThisCall) Interlocked.Exchange(ref activeConfigCause, null);
+                if (!first && blame is not null) OnConfigurationChanged(blame);
+                Trace("Reconfiguration exited");
+            }
+        }
+
+        /// <summary>
+        /// Gets all endpoints defined on the multiplexer.
+        /// </summary>
+        /// <param name="configuredOnly">Whether to get only the endpoints specified explicitly in the config.</param>
+        public EndPoint[] GetEndPoints(bool configuredOnly = false) =>
+            configuredOnly
+                ? EndPoints.ToArray()
+                : _serverSnapshot.GetEndPoints();
+
+        /// <summary>One server's <c>CLUSTER SLOTS</c> view, on the RESP context, recorded on it as the v3 processor did.</summary>
+        /// <remarks>
+        /// Read alongside <c>ClusterNodesAsync</c>, which records the configuration itself. The SLOTS view is
+        /// recorded here, as <c>ClusterSlotsResult.AutoConfigureProcessor</c> recorded it - the public
+        /// <c>ClusterSlots</c> does not, and should not: a caller asking for the map is not asking for the
+        /// client's model to change.
+        /// </remarks>
+        private static async Task<ClusterSlotsResult?> ReadClusterSlotsAsync(ServerEndPoint server)
+        {
+            var slots = await new RedisServer(server, null).ClusterSlotsAsync().ForAwait();
+            if (slots is not null) server.SetClusterSlots(slots);
+            return slots;
+        }
+
+        /// <summary>Ask one node for both views of the cluster, tolerating a server that refuses either.</summary>
+        /// <remarks>
+        /// A refusal is a posture, not a fault: proxied deployments commonly answer <c>NODES</c> while blocking
+        /// <c>SLOTS</c> (Redis Enterprise exposes <c>SLOTS</c> only under the OSS cluster API; see #3274), so a
+        /// refused <c>SLOTS</c> falls back to the <c>NODES</c>-only path exactly as a pre-4.0 server does, and a
+        /// refused <c>NODES</c> means this node exposes no topology at all, however its <c>HELLO</c> announced
+        /// itself - the caller gets no configuration. Ported by intent from the shipped core (main #3275), where
+        /// it lived in the <c>Message</c> path. Both reads ride the same connection, so the one not being awaited
+        /// when the other throws must have its fault observed rather than left to <c>UnobservedTaskException</c>.
+        /// </remarks>
+        private static async Task<ClusterViews> ReadClusterViewsAsync(ServerEndPoint server, ILogger? log)
+        {
+            var slotsRead = ReadClusterSlotsAsync(server).ObserveErrors();
+            var nodesRead = new RedisServer(server, null).ClusterNodesAsync().ObserveErrors();
+
+            var topology = await AwaitSlotsViewAsync(slotsRead, server, log).ForAwait();
+            try
+            {
+                return new(await nodesRead.ForAwait(), topology);
+            }
+            catch (RedisServerException ex)
+            {
+                log?.LogInformationClusterNodesRefused(new(server), ex.Message);
+                return new(null, topology);
+            }
+        }
+
+        /// <summary>The <c>SLOTS</c> view alone, or null when the server refused it (logged, not thrown).</summary>
+        private static Task<ClusterTopology?> ReadSlotsViewAsync(ServerEndPoint server, ILogger? log)
+            => AwaitSlotsViewAsync(ReadClusterSlotsAsync(server), server, log);
+
+        private static async Task<ClusterTopology?> AwaitSlotsViewAsync(Task<ClusterSlotsResult?> slotsRead, ServerEndPoint server, ILogger? log)
+        {
+            try
+            {
+                return ClusterTopology.From(await slotsRead.ForAwait());
+            }
+            catch (RedisServerException ex)
+            {
+                log?.LogInformationClusterSlotsRefused(new(server), ex.Message);
+                return null;
+            }
+        }
+
+        /// <summary>Both views of a cluster from one node; either may be missing (see <see cref="ReadClusterViewsAsync"/>).</summary>
+        /// <remarks>A struct rather than a tuple: the library must not reference <c>System.ValueTuple</c> (SanityChecks.ValueTupleNotReferenced).</remarks>
+        private readonly struct ClusterViews(ClusterConfiguration? nodes, ClusterTopology? topology)
+        {
+            public ClusterConfiguration? Nodes { get; } = nodes;
+            public ClusterTopology? Topology { get; } = topology;
+        }
+
+        private async Task<EndPointCollection?> GetEndpointsFromClusterNodes(ServerEndPoint server, ILogger? log)
+        {
+            try
+            {
+                ClusterConfiguration? clusterConfig;
+                ClusterTopology? topology;
+
+                // The core's handshake has already asked both of these - NODES per connection, SLOTS once
+                // for the deployment - so asking again would be a second answer to a settled question. It
+                // was a costly one while both cores existed: a v3 Message write called GetBridge with
+                // `create` defaulted to true, so these two commands alone were what dialled the v3
+                // interactive bridge at all, and every endpoint held two sockets where one was doing the
+                // work - which ClusterTests.ConnectUsesSingleSocket reads directly off the counters.
+                if (ConnectionsIfCreated is { } core
+                    && core.IsInteractiveConnected(server.EndPoint)
+                    && server.ClusterConfiguration is not null)
+                {
+                    // RE-ASKED, not read from the cache: the refresh above renews SLOTS and roles, but not this
+                    // node's NODES view - that used to be renewed as a side-effect of the v3 auto-configure,
+                    // which this pass also ran, and which went with the v3 core because it wrote to a bridge.
+                    // Trusting the cache kept a node that had left the cluster in the endpoint list
+                    // (MaintenanceTopologyRefreshTests.NodeThatLeavesTheClusterIsRetired). One NODES read per
+                    // pass, on the core, is what the v3 path paid; the cache stands in if it fails.
+                    try
+                    {
+                        clusterConfig = await new RedisServer(server, null).ClusterNodesAsync().ForAwait()
+                            ?? server.ClusterConfiguration;
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine(ex.Message);
+                        clusterConfig = server.ClusterConfiguration;
+                    }
+
+                    // ...and the SLOTS view, which is a fact about the DEPLOYMENT rather than about this
+                    // node, so whichever server happened to ask for it holds the answer for all of them.
+                    // Worth looking for: without it this takes the pre-4.0 path, which discovers endpoints
+                    // from NODES alone and so loses the identity-merging that keeps one node from becoming
+                    // two ServerEndPoints on a TLS/SNI cluster - a silent regression rather than a visible one
+                    topology = server.ClusterTopology;
+                    if (topology is null)
+                    {
+                        foreach (var peer in GetServerSnapshot())
+                        {
+                            if (peer.ClusterTopology is { } held)
+                            {
+                                topology = held;
+                                break;
+                            }
+                        }
+                    }
+
+                    // nothing published a view, so there is nothing to act on - fall through to asking,
+                    // rather than returning null and reporting a deployment with no endpoints
+                    if (clusterConfig is null)
+                    {
+                        var asked = await ReadClusterViewsAsync(server, log).ForAwait();
+                        clusterConfig = asked.Nodes;
+                        topology ??= asked.Topology;
+                    }
+                    else if (topology is null)
+                    {
+                        // NODES is known but nobody holds a SLOTS view: ask for one, so that a server which keeps
+                        // refusing it says so in the log on every pass (main #3275) rather than leaving "why is
+                        // there no slot map?" unanswered, and so that a cluster whose refusal was transient gets
+                        // its map back without waiting for a redirect
+                        topology = await ReadSlotsViewAsync(server, log).ForAwait();
+                    }
+                }
+                else
+                {
+                    // not connected on the new core yet, or nothing cached: ask, as a pair - SLOTS says who serves
+                    // what and under which names, NODES lists every node including those serving nothing
+                    var asked = await ReadClusterViewsAsync(server, log).ForAwait();
+                    clusterConfig = asked.Nodes;
+                    topology = asked.Topology;
+                }
+
+                if (clusterConfig is null)
+                {
+                    return null;
+                }
+                var clusterEndpoints = new EndPointCollection();
+                HashSet<EndPoint>? listedInSlots = null;
+                Dictionary<EndPoint, EndPoint>? preferredDialForm = null;
+
+                if (topology is not null)
+                {
+                    // SLOTS drives discovery: these are the nodes that serve traffic, so they are the ones we
+                    // connect to. Resolve through every identity first, so a node we already hold under
+                    // another name is not duplicated
+                    RegisterServerIdentities(topology);
+                    listedInSlots = new HashSet<EndPoint>();
+                    foreach (var node in topology.Nodes)
+                    {
+                        if (SelectIdentity(node) is { } endpoint) clusterEndpoints.TryAdd(endpoint);
+
+                        // every name the node answers to, not just the one chosen above: NODES may well
+                        // report it under a different form than SLOTS did
+                        foreach (var identity in node.Identities)
+                        {
+                            listedInSlots.Add(identity);
+
+                            // ...and remember the stated dial preference for each secondary name, so the
+                            // NODES loop below can create a missing node at the form the deployment announced
+                            if (node.PreferredDialEndPoint is DnsEndPoint preferred && !Equals(identity, preferred))
+                            {
+                                (preferredDialForm ??= new())[identity] = preferred;
+                            }
+                        }
+                    }
+                }
+
+                // ...and NODES contributes the remainder - nodes serving no slots do not appear in SLOTS at
+                // all. Registered *inert*: known and addressable via GetServer, but not dialled, since
+                // there is nothing to route to them. First use dials them, so nothing is lost
+                foreach (var node in clusterConfig.Nodes)
+                {
+                    if (node.EndPoint is null || node.IgnoreFromClient) continue;
+
+                    if (topology is null)
+                    {
+                        // no usable SLOTS view (pre-4.0, or an error reply): behave exactly as before
+                        clusterEndpoints.TryAdd(node.EndPoint);
+                    }
+                    else if (TryResolveServerEndPoint(node.EndPoint) is not null)
+                    {
+                        // already known: whatever it is, it is not ours to reclassify here
+                    }
+                    else if (listedInSlots!.Contains(node.EndPoint))
+                    {
+                        // SLOTS lists it, so it is in clusterEndpoints and we are about to connect to it and
+                        // wait for it. Only the *existence* of a server was ever checked here, which a node
+                        // in this state fails - a replica of a shard we have not reached yet is created by
+                        // its primary's genealogy pass, and that has not run. Registering it inert then left
+                        // it waited on but undialled, for the whole ConnectTimeout (#3232).
+                        // Created at the announced dial form where the deployment prefers hostnames: the form
+                        // NODES reports here may be a companion pod IP not reachable from the client (#3309)
+                        EndPoint dial = node.EndPoint;
+                        if (preferredDialForm is not null && preferredDialForm.TryGetValue(dial, out var announced)) dial = announced;
+                        log?.LogInformationRegisteringSlotMapNode(new(dial));
+                        GetServerEndPoint(dial, ServerProvenance.ClusterTopology, log);
+                    }
+                    else
+                    {
+                        log?.LogInformationRegisteringInertNode(new(node.EndPoint));
+                        GetServerEndPoint(node.EndPoint, ServerProvenance.ClusterTopology, activate: false);
+                    }
+                }
+
+                // node relations come from NODES either way - SLOTS conveys replica-of by position, but not
+                // the node ids and flags that Primary/Replicas resolution uses
+                foreach (EndPoint endpoint in clusterEndpoints)
+                {
+                    TryResolveServerEndPoint(endpoint)?.UpdateNodeRelations(clusterConfig);
+                }
+
+                // ...and now that the topology is applied, age out anything it has stopped listing
+                if (topology is not null)
+                {
+                    await ApplyTopologyGenerationAsync(topology, log).ForAwait();
+                }
+                return clusterEndpoints;
+            }
+            catch (Exception ex)
+            {
+                log?.LogErrorEncounteredErrorWhileUpdatingClusterConfig(ex, ex.Message);
+                return null;
+            }
+
+            // an identity we already hold if there is one - otherwise the form the answering node advertised,
+            // which is what Identities is ordered by, and which is the form TLS can validate
+            EndPoint? SelectIdentity(ClusterTopologyNode node)
+            {
+                foreach (var identity in node.Identities)
+                {
+                    if (TryResolveServerEndPoint(identity) is { } known) return known.EndPoint;
+                }
+                return node.Identities.Count > 0 ? node.Identities[0] : null;
+            }
+        }
+
+        private static ServerEndPoint? NominatePreferredPrimary(ILogger? log, ServerEndPoint[] servers, bool useTieBreakers, List<ServerEndPoint> primaries)
+        {
+            log?.LogInformationElectionSummary();
+
+            Dictionary<string, int>? uniques = null;
+            if (useTieBreakers)
+            {
+                // Count the votes
+                uniques = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < servers.Length; i++)
+                {
+                    var server = servers[i];
+                    string? serverResult = server.TieBreakerResult;
+
+                    if (serverResult.IsNullOrWhiteSpace())
+                    {
+                        log?.LogInformationElectionNoTiebreaker(new(server));
+                    }
+                    else
+                    {
+                        log?.LogInformationElectionNominates(new(server), serverResult);
+                        if (!uniques.TryGetValue(serverResult, out int count)) count = 0;
+                        uniques[serverResult] = count + 1;
+                    }
+                }
+            }
+
+            switch (primaries.Count)
+            {
+                case 0:
+                    log?.LogInformationElectionNoPrimariesDetected();
+                    return null;
+                case 1:
+                    log?.LogInformationElectionSinglePrimaryDetected(new(primaries[0].EndPoint));
+                    return primaries[0];
+                default:
+                    log?.LogInformationElectionMultiplePrimariesDetected();
+                    if (useTieBreakers && uniques != null)
+                    {
+                        switch (uniques.Count)
+                        {
+                            case 0:
+                                log?.LogInformationElectionNoNominationsByTieBreaker();
+                                break;
+                            case 1:
+                                string unanimous = uniques.Keys.Single();
+                                log?.LogInformationElectionTieBreakerUnanimous(unanimous);
+                                var found = SelectServerByElection(servers, unanimous, log);
+                                if (found != null)
+                                {
+                                    log?.LogInformationElectionElected(new(found.EndPoint));
+                                    return found;
+                                }
+                                break;
+                            default:
+                                log?.LogInformationElectionContested();
+                                ServerEndPoint? highest = null;
+                                bool arbitrary = false;
+                                foreach (var pair in uniques.OrderByDescending(x => x.Value))
+                                {
+                                    log?.LogInformationElectionVotes(pair.Key, pair.Value);
+                                    if (highest == null)
+                                    {
+                                        highest = SelectServerByElection(servers, pair.Key, log);
+                                        if (highest != null)
+                                        {
+                                            // any more with this vote? if so: arbitrary
+                                            arbitrary = uniques.Where(x => x.Value == pair.Value).Skip(1).Any();
+                                        }
+                                    }
+                                }
+                                if (highest != null)
+                                {
+                                    if (arbitrary)
+                                    {
+                                        log?.LogInformationElectionChoosingPrimaryArbitrarily(new(highest.EndPoint));
+                                    }
+                                    else
+                                    {
+                                        log?.LogInformationElectionElected(new(highest.EndPoint));
+                                    }
+                                    return highest;
+                                }
+                                break;
+                        }
+                    }
+                    break;
+            }
+
+            log?.LogInformationElectionChoosingPrimaryArbitrarily(new(primaries[0].EndPoint));
+            return primaries[0];
+        }
+
+        private static ServerEndPoint? SelectServerByElection(ServerEndPoint[] servers, string endpoint, ILogger? log)
+        {
+            if (servers == null || string.IsNullOrWhiteSpace(endpoint)) return null;
+            for (int i = 0; i < servers.Length; i++)
+            {
+                if (string.Equals(Format.ToString(servers[i].EndPoint), endpoint, StringComparison.OrdinalIgnoreCase))
+                    return servers[i];
+            }
+            log?.LogInformationCouldNotFindThatEndpoint();
+            var deDottedEndpoint = DeDotifyHost(endpoint);
+            for (int i = 0; i < servers.Length; i++)
+            {
+                if (string.Equals(DeDotifyHost(Format.ToString(servers[i].EndPoint)), deDottedEndpoint, StringComparison.OrdinalIgnoreCase))
+                {
+                    log?.LogInformationFoundAlternativeEndpoint(deDottedEndpoint);
+                    return servers[i];
+                }
+            }
+            return null;
+        }
+
+        private static string DeDotifyHost(string input)
+        {
+            if (string.IsNullOrWhiteSpace(input)) return input; // GIGO
+
+            if (!char.IsLetter(input[0])) return input; // Need first char to be alpha for this to work
+
+            int periodPosition = input.IndexOf('.');
+            if (periodPosition <= 0) return input; // No period or starts with a period? Then nothing useful to split
+
+            int colonPosition = input.IndexOf(':');
+            if (colonPosition > 0)
+            {
+                // Has a port specifier
+#if NET
+                return string.Concat(input.AsSpan(0, periodPosition), input.AsSpan(colonPosition));
+#else
+                return input.Substring(0, periodPosition) + input.Substring(colonPosition);
+#endif
+            }
+            else
+            {
+                return input.Substring(0, periodPosition);
+            }
+        }
+
+        internal void UpdateClusterRange(ClusterConfiguration configuration)
+        {
+            if (configuration is null)
+            {
+                return;
+            }
+            foreach (var node in configuration.Nodes)
+            {
+                if (node.IgnoreFromClient || node.IsReplica || node.Slots.Count == 0) continue;
+                foreach (var slot in node.Slots)
+                {
+                    if (GetServerEndPoint(node.EndPoint, ServerProvenance.ClusterTopology) is ServerEndPoint server)
+                    {
+                        ServerSelectionStrategy.UpdateClusterRange(slot.From, slot.To, server);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Brings the primary/replica role of each known node into line with the <c>CLUSTER NODES</c> view.
+        /// </summary>
+        /// <remarks>
+        /// The slot map alone is not enough: after a failover it can be entirely correct while the role flags are
+        /// stale, and a write routed to a node still flagged as a replica is refused client-side. Roles otherwise
+        /// only refresh from the periodic <c>INFO replication</c> check, so this is what lets a topology refresh
+        /// actually repair a failover. Never creates a server - a node we do not hold has no flag to be stale.
+        /// </remarks>
+        internal void ApplyClusterRoles(ClusterConfiguration configuration, ClusterTopology? topology)
+        {
+            foreach (var node in configuration.Nodes)
+            {
+                if (node.IgnoreFromClient || node.EndPoint is null) continue;
+
+                var listed = topology?[node.NodeId];
+                var server = TryResolveServerEndPoint(node.EndPoint);
+                if (server is null && listed is not null)
+                {
+                    foreach (var identity in listed.Identities)
+                    {
+                        if ((server = TryResolveServerEndPoint(identity)) is not null) break;
+                    }
+                }
+
+                // SLOTS wins where it has a view, as it does for the slot map: taking the role from a different
+                // reply would let the two disagree about a node, which is the failure being repaired. NODES speaks
+                // only for the nodes SLOTS omits, i.e. those serving no slots
+                var isReplica = listed?.IsReplica ?? node.IsReplica;
+                if (server is not null && server.ServerType == ServerType.Cluster && server.IsReplica != isReplica)
+                {
+                    server.IsReplica = isReplica;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Applies the slot map from the <c>CLUSTER SLOTS</c> view, which supersedes
+        /// <see cref="UpdateClusterRange(ClusterConfiguration)"/> when the answering server supplied one.
+        /// </summary>
+        /// <remarks>
+        /// Preferred over the <c>CLUSTER NODES</c> view because it is keyed on node-id and carries both naming
+        /// forms, so an endpoint arriving under a different name than we hold resolves to the server we
+        /// already have rather than creating a duplicate.
+        /// </remarks>
+        internal void UpdateClusterRange(ClusterTopology topology)
+        {
+            if (topology is null) return;
+
+            foreach (var node in topology.Nodes)
+            {
+                if (node.IsReplica || node.Slots.Count == 0) continue;
+
+                // resolve by *any* identity the node answers to before falling back to the form this reply
+                // happened to use; that is what keeps one node from becoming two ServerEndPoints
+                var server = ResolveOrCreate(node);
+                if (server is null) continue;
+
+                foreach (var slot in node.Slots)
+                {
+                    ServerSelectionStrategy.UpdateClusterRange(slot.From, slot.To, server);
+                }
+            }
+
+            ServerEndPoint? ResolveOrCreate(ClusterTopologyNode node)
+            {
+                foreach (var identity in node.Identities)
+                {
+                    if (TryResolveServerEndPoint(identity) is { } known) return known;
+                }
+
+                // unknown node: dial the form the answering node *advertised*, which Identities is ordered by.
+                // Not the address by preference: a certificate validates against a name, and where hostnames
+                // are preferred the advertised address may not even be routable (#2826)
+                return node.Identities.Count > 0 ? GetServerEndPoint(node.Identities[0], ServerProvenance.ClusterTopology) : null;
+            }
+        }
+
+        internal ServerEndPoint? SelectServer(RedisCommand command, CommandFlags flags, in RedisKey key) =>
+            ServerSelectionStrategy.Select(command, key, flags);
+
+        internal ServerEndPoint? SelectServer(RedisCommand command, CommandFlags flags, in RedisChannel channel) =>
+            ServerSelectionStrategy.Select(command, channel, flags);
+
+        /// <summary>
+        /// Gets the client name for this multiplexer.
+        /// </summary>
+        public override string ToString() => string.IsNullOrWhiteSpace(ClientName) ? GetType().Name : ClientName;
+
+        internal void OnAsyncTimeout() => Interlocked.Increment(ref asyncTimeouts);
+
+        internal void OnFireAndForget() => Interlocked.Increment(ref fireAndForgets);
+
+        /// <summary>Count a command that timed out while its caller was blocked on it.</summary>
+        /// <remarks>
+        /// The v3 core counted this inline in <c>ExecuteSyncImpl</c>, where the blocking wait itself
+        /// gave up. A core whose sync wait has no deadline of its own - because a sweep ends every command,
+        /// awaited or not - has to count from wherever the sweep lands, which is the command's completion.
+        /// </remarks>
+        internal void OnSyncTimeout() => Interlocked.Increment(ref syncTimeouts);
+
+        /// <summary>
+        /// Sends request to all compatible clients to reconfigure or reconnect.
+        /// </summary>
+        /// <param name="flags">The command flags to use.</param>
+        /// <returns>The number of instances known to have received the message (however, the actual number can be higher; returns -1 if the operation is pending).</returns>
+        public long PublishReconfigure(CommandFlags flags = CommandFlags.None)
+        {
+            if (ConfigurationChangedChannel is not null)
+            {
+                return ReconfigureIfNeeded(null, false, "PublishReconfigure", true, flags)
+                    ? -1
+                    : PublishReconfigureImpl(flags);
+            }
+            return 0;
+        }
+
+        private long PublishReconfigureImpl(CommandFlags flags) =>
+            ConfigurationChangedChannel is byte[] channel
+                ? GetSubscriber().Publish(RedisChannel.Literal(channel), RedisLiterals.Wildcard, flags)
+                : 0;
+
+        /// <summary>
+        /// Sends request to all compatible clients to reconfigure or reconnect.
+        /// </summary>
+        /// <param name="flags">The command flags to use.</param>
+        /// <returns>The number of instances known to have received the message (however, the actual number can be higher).</returns>
+        public Task<long> PublishReconfigureAsync(CommandFlags flags = CommandFlags.None) =>
+            ConfigurationChangedChannel is byte[] channel
+                ? GetSubscriber().PublishAsync(RedisChannel.Literal(channel), RedisLiterals.Wildcard, flags)
+                : CompletedTask<long>.Default(null);
+
+        /// <summary>
+        /// Release all resources associated with this object.
+        /// </summary>
+        public void Dispose()
+        {
+            GC.SuppressFinalize(this);
+            if (!_isDisposed) Interlocked.Increment(ref s_DisposedCount);
+            Close(!_isDisposed); // marks disposed
+            sentinelConnection?.Dispose();
+            var oldTimer = Interlocked.Exchange(ref sentinelPrimaryReconnectTimer, null);
+            oldTimer?.Dispose();
+        }
+
+        /// <summary>
+        /// Release all resources associated with this object.
+        /// </summary>
+        public async ValueTask DisposeAsync()
+        {
+            GC.SuppressFinalize(this);
+            if (!_isDisposed) Interlocked.Increment(ref s_DisposedCount);
+            await CloseAsync(!_isDisposed).ForAwait(); // marks disposed
+            if (sentinelConnection is ConnectionMultiplexer sentinel)
+            {
+                await sentinel.DisposeAsync().ForAwait();
+            }
+            var oldTimer = Interlocked.Exchange(ref sentinelPrimaryReconnectTimer, null);
+            oldTimer?.Dispose();
+        }
+
+        /// <summary>
+        /// Close all connections and release all resources associated with this object.
+        /// </summary>
+        /// <param name="allowCommandsToComplete">Whether to allow all in-queue commands to complete first.</param>
+        public void Close(bool allowCommandsToComplete = true)
+        {
+            if (_isDisposed) return;
+
+            OnClosing(false);
+            _isDisposed = true;
+            _profilingSessionProvider = null;
+            using (var tmp = pulse)
+            {
+                pulse = null;
+            }
+
+            if (allowCommandsToComplete)
+            {
+                // this core first: it has no QUIT to send, and what it owes is commands that may not have
+                // reached the wire yet. Blocking here rather than awaiting, because this is the
+                // synchronous close - the same bound as the quits below.
+                if (ConnectionsIfCreated is { } core)
+                {
+                    core.DrainAsync(RawConfig.AsyncTimeout).Wait(RawConfig.AsyncTimeout);
+                }
+            }
+            DisposeAndClearServers();
+
+            // the core's connections are its own; nothing above closes them
+            Interlocked.Exchange(ref _newCore, null)?.DisposeAsync().AsTask().ObserveErrors();
+
+            OnClosing(true);
+            Interlocked.Increment(ref _connectionCloseCount);
+        }
+
+        /// <summary>
+        /// Close all connections and release all resources associated with this object.
+        /// </summary>
+        /// <param name="allowCommandsToComplete">Whether to allow all in-queue commands to complete first.</param>
+        public async Task CloseAsync(bool allowCommandsToComplete = true)
+        {
+            _isDisposed = true;
+            using (var tmp = pulse)
+            {
+                pulse = null;
+            }
+
+            if (allowCommandsToComplete)
+            {
+                // this core first, for the reason the synchronous Close does it first: it has no QUIT to
+                // send, and what it owes is commands that may not have reached the wire yet. This was
+                // MISSING here while Close had it, so every `await using` - which is to say every caller
+                // that disposes asynchronously - dropped whatever the new core still owed. It shows up as a
+                // fire-and-forget command issued immediately before disposal never happening at all.
+                if (ConnectionsIfCreated is { } core)
+                {
+                    try
+                    {
+                        await core.DrainAsync(RawConfig.AsyncTimeout).ForAwait();
+                    }
+                    catch
+                    {
+                        // best efforts: a close that throws is worse than a command that did not land
+                    }
+                }
+            }
+
+            DisposeAndClearServers();
+
+            // the core's connections are its own; nothing above closes them. Also missing here, which left
+            // an asynchronously-disposed multiplexer holding its sockets open.
+            if (Interlocked.Exchange(ref _newCore, null) is { } closing)
+            {
+                try
+                {
+                    await closing.DisposeAsync().ForAwait();
+                }
+                catch
+                {
+                    // as above: the sockets are going away either way
+                }
+            }
+        }
+
+        private void DisposeAndClearServers()
+        {
+            lock (servers)
+            {
+                var iter = servers.GetEnumerator();
+                while (iter.MoveNext())
+                {
+                    (iter.Value as ServerEndPoint)?.Dispose();
+                }
+                servers.Clear();
+            }
+        }
+
+        long? IInternalConnectionMultiplexer.GetConnectionId(EndPoint endPoint, ConnectionType type)
+            // the core's connection, which is the one actually carrying the commands and the only one the
+            // server can name. Asking must not dial: while both cores existed this asked a v3 bridge first,
+            // and creating one here connected it - a whole v3 handshake on a third socket just to answer a
+            // question
+            => ConnectionsIfCreated?.ConnectionId(endPoint, type);
+
+        internal uint UpdateLatency()
+        {
+            // Per-server latency is captured passively during the critical handshake (see
+            // ServerEndPoint.SetLatency), so the values read here are kept current without us issuing
+            // any extra traffic. We aggregate to the *worst* (max) connected server, so a group is only
+            // rated as fast as its slowest endpoint. Note that uint.MaxValue doubles as the "not yet
+            // measured" sentinel: if no connected server has a real measurement we leave the previously
+            // published value untouched rather than reporting a spurious MaxValue.
+            var snapshot = GetServerSnapshot();
+            uint max = uint.MaxValue;
+            foreach (var server in snapshot)
+            {
+                if (server.IsConnected)
+                {
+                    var latency = server.LatencyTicks;
+                    if (max is uint.MaxValue || latency > max)
+                    {
+                        max = latency;
+                    }
+                }
+            }
+
+            if (max != uint.MaxValue)
+            {
+                LatencyTicks = max;
+            }
+
+            return LatencyTicks;
+        }
+    }
+}

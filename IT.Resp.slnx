@@ -1,3 +1,4 @@
 <Solution>
+  <Project Path="IT.Resp.Build/IT.Resp.Build.csproj" />
   <Project Path="IT.Resp/IT.Resp.csproj" />
 </Solution>
