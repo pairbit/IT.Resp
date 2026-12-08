@@ -80,8 +80,6 @@ namespace StackExchange.Redis
         Func<EndPoint, RespPayloadOperation, bool>? onReplicaLoading = null)
         : RespConnection(transport, receiveBufferPool)
     {
-        private HashSet<long>? _claims;
-
         /// <inheritdoc/>
         /// <remarks>
         /// The type v3 failed these with, so a caller catching <see cref="RedisConnectionException"/> still does, and
@@ -179,21 +177,6 @@ namespace StackExchange.Redis
         }
 
         private WeakReference<ServerEndPoint>? _server;
-
-        /// <summary>Forget a connection-local fact, once the server has been told to forget it too.</summary>
-        /// <param name="id">What was claimed.</param>
-        /// <remarks>
-        /// Without this a claim outlives what it describes: a discarded <c>HashImport</c> field-set stays
-        /// "prepared here" for the life of the connection, so the set grows with every field-set a long-lived
-        /// connection ever used - the v3 connection dropped it as its <c>DISCARD</c> was written.
-        /// </remarks>
-        internal void ReleaseClaim(long id)
-        {
-            lock (this)
-            {
-                _claims?.Remove(id);
-            }
-        }
 
         /// <inheritdoc/>
         /// <remarks>

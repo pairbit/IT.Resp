@@ -53,24 +53,6 @@ internal partial class RedisDatabase
                 ? _inner.Sets.ScanCore(key, pattern, pageSize, cursor, pageOffset, flags)
                 : EmulateAsync(() => SetMembersAsync(key, flags), cursor, pageOffset, RedisCommand.SSCAN, RedisCommand.SMEMBERS, !pattern.IsNull);
 
-    // ---- ZSCAN --------------------------------------------------------------------------------------
-
-    /// <inheritdoc/>
-    public virtual IEnumerable<SortedSetEntry> SortedSetScan(RedisKey key, RedisValue pattern, int pageSize, CommandFlags flags)
-        => SortedSetScan(key, pattern, pageSize, RedisBase.CursorUtils.Origin, 0, flags);
-
-    /// <inheritdoc/>
-    public virtual IEnumerable<SortedSetEntry> SortedSetScan(RedisKey key, RedisValue pattern = default, int pageSize = RedisBase.CursorUtils.DefaultLibraryPageSize, long cursor = RedisBase.CursorUtils.Origin, int pageOffset = 0, CommandFlags flags = CommandFlags.None)
-            => Scannable(RedisCommand.ZSCAN, key, flags)
-                ? _inner.SortedSets.ScanCore(key, pattern, pageSize, cursor, pageOffset, flags)
-                : Emulate(() => SortedSetRangeByRankWithScoresAsync(key, flags: flags), cursor, pageOffset, RedisCommand.ZSCAN, RedisCommand.ZRANGE, !pattern.IsNull);
-
-    /// <inheritdoc/>
-    public virtual IAsyncEnumerable<SortedSetEntry> SortedSetScanAsync(RedisKey key, RedisValue pattern = default, int pageSize = RedisBase.CursorUtils.DefaultLibraryPageSize, long cursor = RedisBase.CursorUtils.Origin, int pageOffset = 0, CommandFlags flags = CommandFlags.None)
-            => Scannable(RedisCommand.ZSCAN, key, flags)
-                ? _inner.SortedSets.ScanCore(key, pattern, pageSize, cursor, pageOffset, flags)
-                : EmulateAsync(() => SortedSetRangeByRankWithScoresAsync(key, flags: flags), cursor, pageOffset, RedisCommand.ZSCAN, RedisCommand.ZRANGE, !pattern.IsNull);
-
     // ---- the pre-SCAN emulation ----------------------------------------------------------------------
 
     /// <summary>

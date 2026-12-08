@@ -287,20 +287,6 @@ namespace StackExchange.Redis
         public static Condition SortedSetNotContains(RedisKey key, RedisValue member) => new ExistsCondition(key, RedisType.SortedSet, member, false);
 
         /// <summary>
-        /// Enforces that the given sorted set contains a member that starts with the specified prefix.
-        /// </summary>
-        /// <param name="key">The key of the sorted set to check.</param>
-        /// <param name="prefix">The sorted set must contain at least one member that starts with the specified prefix.</param>
-        public static Condition SortedSetContainsStarting(RedisKey key, RedisValue prefix) => new StartsWithCondition(key, prefix, true);
-
-        /// <summary>
-        /// Enforces that the given sorted set does not contain a member that starts with the specified prefix.
-        /// </summary>
-        /// <param name="key">The key of the sorted set to check.</param>
-        /// <param name="prefix">The sorted set must not contain at a member that starts with the specified prefix.</param>
-        public static Condition SortedSetNotContainsStarting(RedisKey key, RedisValue prefix) => new StartsWithCondition(key, prefix, false);
-
-        /// <summary>
         /// Enforces that the given sorted set member must have the specified score.
         /// </summary>
         /// <param name="key">The key of the sorted set to check.</param>
@@ -465,70 +451,6 @@ namespace StackExchange.Redis
                         value = false;
                         return false;
                 }
-            }
-        }
-
-        internal sealed class StartsWithCondition : Condition
-        {
-            /* only usable for RedisType.SortedSet, members of SortedSets are always byte-arrays, expectedStartValue therefore is a byte-array
-               any Encoding and Conversion for the search-sequence has to be executed in calling application
-               working with byte arrays should prevent any encoding within this class, that could distort the comparison */
-
-            private readonly bool expectedResult;
-            private readonly RedisValue prefix;
-            private readonly RedisKey key;
-
-            internal override Condition MapKeys(Func<RedisKey, RedisKey> map) =>
-                new StartsWithCondition(map(key), prefix, expectedResult);
-
-            public StartsWithCondition(in RedisKey key, in RedisValue prefix, bool expectedResult)
-            {
-                if (key.IsNull) throw new ArgumentNullException(nameof(key));
-                if (prefix.IsNull) throw new ArgumentNullException(nameof(prefix));
-                this.key = key;
-                this.prefix = prefix;
-                this.expectedResult = expectedResult;
-            }
-
-            public override string ToString() =>
-                $"{key} {nameof(RedisType.SortedSet)} > {(expectedResult ? " member starting " : " no member starting ")} {prefix} + prefix";
-
-            internal override void CheckCommands(CommandMap commandMap) => commandMap.AssertAvailable(RedisCommand.ZRANGEBYLEX);
-
-            internal override RedisKey WatchKey => key;
-
-            // the LIMIT arguments are cast because a CONSTANT zero implicitly converts to any enum, so
-            // a bare 0 is ambiguous between the RedisValue and RedisCommand overloads; 1 is not, and both
-            // are spelled the same way so the next person does not have to rediscover which
-            internal override RespRequestFrame RenderCheck(RespContext context) => context.Render(
-                $"{RedisCommand.ZRANGEBYLEX}{key}{SortedSets.LexBound(prefix, Exclude.None, isStart: true, Order.Ascending)}{RedisLiterals.PlusSymbol}{RedisLiterals.LIMIT}{(RedisValue)0}{(RedisValue)1}");
-
-            internal override int GetHashSlot(ServerSelectionStrategy serverSelectionStrategy) => serverSelectionStrategy.HashSlot(key);
-
-            internal override bool TryValidate(ref RespReader reader, out bool value)
-            {
-                // ZRANGEBYLEX returns an array with 0 or 1 elements
-                if (reader.IsAggregate)
-                {
-                    var count = reader.AggregateLength();
-                    if (count == 1)
-                    {
-                        // Check if the first element starts with prefix
-                        if (reader.TryMoveNext() && reader.IsScalar)
-                        {
-                            value = reader.ReadRedisValue().StartsWith(prefix);
-                            if (!expectedResult) value = !value;
-                            return true;
-                        }
-                    }
-                    else if (count == 0)
-                    {
-                        value = !expectedResult; // No match found
-                        return true;
-                    }
-                }
-                value = false;
-                return false;
             }
         }
 

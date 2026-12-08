@@ -105,13 +105,6 @@ internal static partial class RespParsers
         protected abstract T Parse(ref RespReader first, ref RespReader second, object? state);
     }
 
-    /// <summary>Member/score rows of a sorted set; an unreadable score is <see cref="double.NaN"/>.</summary>
-    internal sealed class SortedSetEntryPairs : PairParser<SortedSetEntry>
-    {
-        protected override SortedSetEntry Parse(ref RespReader first, ref RespReader second, object? state) =>
-            new SortedSetEntry(first.ReadRedisValue(), second.TryReadDouble(out double val) ? val : double.NaN);
-    }
-
     /// <summary>Name/value rows of a stream entry.</summary>
     internal sealed class NameValueEntryPairs : PairParser<NameValueEntry>
     {

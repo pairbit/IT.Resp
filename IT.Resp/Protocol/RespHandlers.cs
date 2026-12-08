@@ -539,10 +539,6 @@ namespace StackExchange.Redis.Protocol
             IRespHandler<DateTime?>,
             IRespHandler<RedisValue[]>,
             IRespHandler<ReadOnlyLease<RedisValue>>,
-            IRespHandler<SortedSetEntry?>,
-            IRespHandler<SortedSetEntry[]>,
-            IRespHandler<ReadOnlyLease<SortedSetEntry>>,
-            IRespHandler<SortedSetPopResult>,
             IRespHandler<StringIncrementResult<double>>,
             IRespHandler<StringIncrementResult<long>>,
             IRespHandler<ValueCondition?>,
@@ -674,10 +670,6 @@ namespace StackExchange.Redis.Protocol
 
             ReadOnlyLease<RespValue> IRespPayloadHandler<ReadOnlyLease<RespValue>>.Parse(RespPayload payload)
                 => ((IRespPayloadHandler<ReadOnlyLease<RespValue>>)ValueWindowHandler.Lease).Parse(payload);
-
-            /// <inheritdoc cref="IRespHandler{T}.Parse" path="/remarks"/>
-            ReadOnlyLease<SortedSetEntry> IRespHandler<ReadOnlyLease<SortedSetEntry>>.Parse(ref RespReader reader)
-                => ReadPairLease(ref reader, SortedSetEntryShape);
 
             RedisKey IRespHandler<RedisKey>.Parse(ref RespReader reader)
             {
@@ -853,26 +845,6 @@ namespace StackExchange.Redis.Protocol
                 return reader.ReadPastArray(Elements.NullableDouble, scalar: true) ?? Array.Empty<double?>();
             }
 
-            // as HashEntryHandler: interleaved in RESP2, possibly jagged in RESP3, decided from the content
-            private static readonly RespParsers.SortedSetEntryPairs SortedSetEntryShape = new();
-
-            SortedSetEntry[] IRespHandler<SortedSetEntry[]>.Parse(ref RespReader reader)
-                => ReadPairArray(ref reader, SortedSetEntryShape);
-
-            SortedSetEntry? IRespHandler<SortedSetEntry?>.Parse(ref RespReader reader)
-            {
-                return SortedSetEntry.TryRead(ref reader, out var result)
-                    ? result
-                    : throw new RespException("Unexpected sorted-set pop reply.");
-            }
-
-            SortedSetPopResult IRespHandler<SortedSetPopResult>.Parse(ref RespReader reader)
-            {
-                return SortedSetPopResult.TryRead(ref reader, out var result)
-                    ? result
-                    : throw new RespException("Unexpected ZMPOP reply.");
-            }
-
             bool[] IRespHandler<bool[]>.Parse(ref RespReader reader)
             {
                 return reader.ReadPastArray(Elements.Boolean, scalar: true) ?? Array.Empty<bool>();
@@ -920,10 +892,6 @@ namespace StackExchange.Redis.Protocol
         private static readonly IRespHandler<bool[]> s_booleans = DefaultHandlers.Instance;
         private static readonly IRespHandler<double?> s_nullableDouble = DefaultHandlers.Instance;
         private static readonly IRespHandler<double?[]> s_nullableDoubles = DefaultHandlers.Instance;
-        private static readonly IRespHandler<SortedSetEntry[]> s_sortedSetEntries = DefaultHandlers.Instance;
-        private static readonly IRespHandler<SortedSetEntry?> s_sortedSetEntry = DefaultHandlers.Instance;
-        private static readonly IRespHandler<SortedSetPopResult> s_sortedSetPop = DefaultHandlers.Instance;
-
         private sealed class SingletonValueHandler : IRespHandler<RedisValue>
         {
             public RedisValue Parse(ref RespReader reader)
