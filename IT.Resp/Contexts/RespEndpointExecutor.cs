@@ -831,13 +831,6 @@ namespace StackExchange.Redis
         }
 
         /// <inheritdoc/>
-        /// <remarks>
-        /// Yes: it owns a connection, and <c>RespConnection.Send(first, second)</c> already writes two
-        /// operations with nothing between them - the same primitive <c>ASKING</c> uses.
-        /// </remarks>
-        public override bool CanWritePreamble => true;
-
-        /// <inheritdoc/>
         internal override bool CanWriteRuns => true;
 
         /// <inheritdoc/>

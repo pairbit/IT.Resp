@@ -199,15 +199,6 @@ namespace StackExchange.Redis
 
         /// <inheritdoc/>
         /// <remarks>
-        /// Forwarded, because whether a pair can be written contiguously is a property of whatever
-        /// finally writes it - and the pair routes by the REQUEST, since a preamble is typically keyless
-        /// and would otherwise resolve anywhere.
-        /// </remarks>
-        public override bool CanWritePreamble
-            => ResolveFor(default, RedisCommand.NONE, CommandFlags.None) is { CanWritePreamble: true };
-
-        /// <inheritdoc/>
-        /// <remarks>
         /// <para>
         /// <b>Always false here, and answered without routing.</b> The wrappers forward this (see
         /// <see cref="RespDatabaseExecutor"/>), because a view over a batch or transaction that answered "I send each

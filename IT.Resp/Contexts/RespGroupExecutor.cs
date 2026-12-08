@@ -84,9 +84,6 @@ namespace StackExchange.Redis
         public override bool CanCancel => _active() is { CanCancel: true };
 
         /// <inheritdoc/>
-        public override bool CanWritePreamble => _active() is { CanWritePreamble: true };
-
-        /// <inheritdoc/>
         /// <remarks>
         /// <b>Forwarded, like the other capabilities.</b> Not forwarding it meant a view over a batch or a
         /// transaction answered "no, I send each command as it arrives" while queueing every one of them -

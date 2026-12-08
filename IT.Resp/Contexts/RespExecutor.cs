@@ -492,8 +492,6 @@ namespace StackExchange.Redis
             CancellationToken cancellationToken = default)
             => default;
 
-        public virtual bool CanWritePreamble => false;
-
         /// <summary>
         /// Whether this executor <b>queues</b> commands and sends them later, rather than sending each as
         /// it arrives.

@@ -145,15 +145,6 @@ internal sealed class RespRetryExecutor : RespExecutorBase
         return pending.IsCompletedSuccessfully ? pending : Awaited(pending, request, cancellationToken);
     }
 
-    /// <inheritdoc/>
-    /// <remarks>
-    /// <b>Exactly when the one underneath can</b>, which is the answer a decorator should give and the
-    /// one it could not give while this was an interface: it either implemented it or it did not, so a
-    /// retrying executor over a preamble-capable inner had to claim the capability unconditionally and
-    /// then discover at the call whether the claim held.
-    /// </remarks>
-    public override bool CanWritePreamble => _inner.CanWritePreamble;
-
     /// <summary>The retry loop.</summary>
     /// <remarks>
     /// <para>
