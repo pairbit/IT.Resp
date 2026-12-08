@@ -227,7 +227,6 @@ namespace StackExchange.Redis
             bool queueWhileDisconnected = true,
             Func<RedisFeatures?>? features = null,
             Func<IProfiledOperation, RedisCommand, CommandFlags, int, EndPoint?, object?>? startProfile = null,
-            SelectPreamble? select = null,
             int connectTimeoutMilliseconds = 0,
             Func<IReconnectRetryPolicy?>? retryPolicy = null,
             Func<Availability.CircuitBreaker.Accumulator?>? circuitBreaker = null,
@@ -252,17 +251,7 @@ namespace StackExchange.Redis
             Database = database;
             _endpoint = endpoint;
             _queueWhileDisconnected = queueWhileDisconnected;
-            _select = select;
         }
-
-        /// <summary>Where <c>SELECT</c> frames come from, or null if this connection serves one database.</summary>
-        /// <remarks>
-        /// <b>Null is the old shape and still the default</b>, so an executor that was never told about
-        /// several databases behaves exactly as before - no injection, no per-command question. It is
-        /// supplied only by whoever decided to share one connection across databases, which is the same
-        /// decision that makes the injection necessary.
-        /// </remarks>
-        private readonly SelectPreamble? _select;
 
         private readonly Func<ServerEndPoint?>? _server;
         private ServerEndPoint? _serverCache;
@@ -885,13 +874,7 @@ namespace StackExchange.Redis
                 }
             }
 
-            if (_select is null || database < 0) return connection.Send(run, count);
-
-            var sent = connection.Send(
-                run, count, new Selector(connection, _select, database), static s => s.Preamble(), out var head);
-
-            if (head is RespPayloadOperation discard) RespPayloadOperation.DiscardReply(discard);
-            return sent;
+            return connection.Send(run, count);
         }
 
         /// <inheritdoc/>
@@ -1818,25 +1801,6 @@ namespace StackExchange.Redis
             return operation;
         }
 
-        /// <summary>
-        /// Answers "does a <c>SELECT</c> have to go out in front of this command?", from inside the write
-        /// lock, and builds one only when it does.
-        /// </summary>
-        private readonly struct Selector(RespConnection connection, SelectPreamble select, int database)
-        {
-            internal IRespMessage? Preamble()
-            {
-                // TrySelectDatabase both asks and claims; see IRespPreambleTarget for why those cannot be
-                // two steps. A connection that manages its own database answers false and nothing is added.
-                if (connection is not IRespPreambleTarget target || !target.TrySelectDatabase(database)) return null;
-
-                var frame = select.For(database);
-                var head = RespPayloadOperation.Rent();
-                head.Attach(frame.Span, frame.Flags, default);
-                return head;
-            }
-        }
-
         private void OnSendRefused(RespConnection connection, RespPayloadOperation operation, CommandFlags flags)
         {
             // the connection died between our reading it and our writing to it. Backlog rather than fail:
@@ -2102,36 +2066,7 @@ namespace StackExchange.Redis
                 return true; // somebody else's responsibility now
             }
 
-            if (_select is null || operation.Database < 0) return connection.Send(operation);
-
-            // A SERVER THAT HAS ONLY ONE DATABASE CANNOT BE ASKED FOR ANOTHER, and this said nothing: the
-            // SELECT was injected regardless, so a command addressed to database 1 on a cluster - or
-            // through a proxy whose command map has no SELECT - went out as though it had worked. The
-            // v3 core refused at exactly this point, when it decided whether a SELECT was needed, and
-            // said which database it could not switch to.
-            if (operation.Database != 0
-                && connection is IRespPreambleTarget { Server: { SupportsDatabases: false } })
-            {
-                Fail(
-                    operation,
-                    new RedisConnectionException(
-                        ConnectionFailureType.ProtocolFailure,
-                        operation.Flags,
-                        "The command could not be written.",
-                        new RedisCommandException(
-                            "Multiple databases are not supported on this server; cannot switch to database: "
-                            + operation.Database.ToString(CultureInfo.InvariantCulture)),
-                        CommandStatus.WaitingToBeSent));
-                return true; // handled: completed, rather than refused back to the caller
-            }
-
-            var sent = connection.Send(
-                operation, new Selector(connection, _select, operation.Database), static s => s.Preamble(), out var head);
-
-            // the SELECT's own reply is nobody's business: it is +OK or the connection is broken, and the
-            // command behind it reports that far better than a reply nobody asked for
-            if (head is RespPayloadOperation discard) RespPayloadOperation.DiscardReply(discard);
-            return sent;
+            return connection.Send(operation);
         }
 
         /// <summary>Start a connection attempt, unless one is already running.</summary>

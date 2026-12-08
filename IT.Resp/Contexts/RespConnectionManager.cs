@@ -55,9 +55,6 @@ namespace StackExchange.Redis
         /// <summary>A per-database view of each endpoint, keyed by database then endpoint.</summary>
         private readonly ConcurrentDictionary<int, ConcurrentDictionary<EndPoint, RespExecutorBase>> _views = new();
 
-        /// <summary>The <c>SELECT</c> frames the views inject; rendered once per database.</summary>
-        private readonly SelectPreamble _select;
-
         /// <summary>
         /// The database each connection's handshake selects, and so the one its owning executor needs no
         /// <c>SELECT</c> for.
@@ -117,7 +114,6 @@ namespace StackExchange.Redis
                 RoleLearned = PublishRoleToSelector,
             };
             _features = new ObservedFeatureProbe(this);
-            _select = new SelectPreamble(new RespContext(multiplexer.CommandMap));
             _defaultDatabase = multiplexer.RawConfig.DefaultDatabase.GetValueOrDefault();
             _router = Rebind(multiplexer.RawConfig.DefaultDatabase.GetValueOrDefault());
             SeedRoles();
@@ -832,7 +828,6 @@ namespace StackExchange.Redis
             _multiplexer.RawConfig.BacklogPolicy.QueueWhileDisconnected,
             () => _observed.TryGetValue(endpoint, out var features) ? features : null,
             StartProfile,
-            _select,
             _multiplexer.RawConfig.ConnectTimeout,
             () => _multiplexer.RawConfig.ReconnectRetryPolicy,
             server: () => ModelledServer(endpoint))
@@ -901,7 +896,6 @@ namespace StackExchange.Redis
             _multiplexer.RawConfig.BacklogPolicy.QueueWhileDisconnected,
             () => _observed.TryGetValue(endpoint, out var features) ? features : null,
             StartProfile,
-            _select,
             _multiplexer.RawConfig.ConnectTimeout,
             () => _multiplexer.RawConfig.ReconnectRetryPolicy,
             () => _multiplexer.EffectiveCircuitBreaker?.CreateAccumulator(),
