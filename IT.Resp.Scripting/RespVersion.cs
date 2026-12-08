@@ -3,7 +3,7 @@ using System;
 
 namespace IT.Resp;
 
-public readonly struct RedisVersion
+public readonly struct RespVersion
 {
     private readonly ServerEndPoint _server;
 
@@ -15,7 +15,7 @@ public readonly struct RedisVersion
 
     public string ProductVersionString => _server.ProductVersionString;
 
-    internal RedisVersion(ServerEndPoint server)
+    internal RespVersion(ServerEndPoint server)
     {
         _server = server ?? throw new ArgumentNullException(nameof(server));
     }

@@ -22,7 +22,7 @@ public sealed class RedisConnection
 
     public string ProductVersionString => _server.ProductVersionString;
 
-    public RedisVersion RedisVersion => new(_server);
+    public RespVersion FullVersion => new(_server);
 
     public bool IsConnected => _server.IsConnected;
 
@@ -32,7 +32,7 @@ public sealed class RedisConnection
     {
         ArgumentNullException.ThrowIfNull(multiplexer);
         ArgumentNullException.ThrowIfNull(endPoint);
-
+        
         var executor = multiplexer.Connections.Endpoint(endPoint);
 
         //RespEndpointExecutor.DeleteSelector(executor);

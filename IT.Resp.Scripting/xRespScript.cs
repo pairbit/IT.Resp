@@ -10,7 +10,7 @@ public static class xRespScript
 {
     public const int NoSlot = -1;
 
-    public static RespRequestScript EvalShaFromKey(this RespScript script, RedisVersion version, ReadOnlySpan<byte> key, MemoryPool<byte>? memoryPool = null)
+    public static RespRequestScript EvalShaFromKey(this RespScript script, RespVersion version, ReadOnlySpan<byte> key, MemoryPool<byte>? memoryPool = null)
     {
         ArgumentNullException.ThrowIfNull(script);
 
@@ -76,7 +76,7 @@ public static class xRespScript
         };
     }
 
-    public static RespRequestScript EvalShaFromValue(this RespScript script, RedisVersion version, ReadOnlySpan<byte> value, MemoryPool<byte>? memoryPool = null)
+    public static RespRequestScript EvalShaFromValue(this RespScript script, RespVersion version, ReadOnlySpan<byte> value, MemoryPool<byte>? memoryPool = null)
     {
         ArgumentNullException.ThrowIfNull(script);
 
@@ -102,7 +102,7 @@ public static class xRespScript
         throw new NotImplementedException();
     }
 
-    public static RespRequestScript EvalShaFromKeyValue(this RespScript script, RedisVersion version, ReadOnlySpan<byte> key, ReadOnlySpan<byte> value, MemoryPool<byte>? memoryPool = null)
+    public static RespRequestScript EvalShaFromKeyValue(this RespScript script, RespVersion version, ReadOnlySpan<byte> key, ReadOnlySpan<byte> value, MemoryPool<byte>? memoryPool = null)
     {
         ArgumentNullException.ThrowIfNull(script);
 
