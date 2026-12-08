@@ -154,49 +154,6 @@ internal sealed class RespRetryExecutor : RespExecutorBase
     /// </remarks>
     public override bool CanWritePreamble => _inner.CanWritePreamble;
 
-    /// <inheritdoc/>
-    /// <remarks>
-    /// <b>Forwarded rather than declined</b>, so a script or a field-set import composed from a retrying
-    /// context still travels as a pair - and is retried as one. Declining would send the two in sequence
-    /// instead: still correct, but an extra round trip, and the gate is not consulted, so an
-    /// <c>EVALSHA</c> would carry a <c>SCRIPT LOAD</c> it did not need on every call.
-    /// </remarks>
-    public override ValueTask<RespPayload> SendAsync(RespRequest preamble, RespRequest request, IRespPreambleGate? gate, CancellationToken cancellationToken = default)
-    {
-        // the REQUEST's flags, not the preamble's: the preamble is sent for its effect and carries
-        // CommandRetryAlways, so it would veto nothing and decide nothing
-        if (!_controller.CanEverRetry(request.Flags))
-        {
-            return _inner.SendAsync(preamble, request, gate, cancellationToken);
-        }
-
-        var pending = _inner.SendAsync(preamble, request, gate, cancellationToken);
-        return pending.IsCompletedSuccessfully
-            ? pending
-            : AwaitedPair(pending, _inner, preamble, request, gate, cancellationToken);
-    }
-
-    /// <inheritdoc/>
-    /// <remarks>The pair as one attempt, retried as one, as in <see cref="AwaitedPair"/>.</remarks>
-    internal override RespPayload Send(RespRequest preamble, RespRequest request, IRespPreambleGate? gate)
-    {
-        if (!_controller.CanEverRetry(request.Flags)) return _inner.Send(preamble, request, gate);
-
-        int attempt = 0;
-        CancellationToken failover = GetNextFailover();
-        while (true)
-        {
-            try
-            {
-                return _inner.Send(preamble, request, gate);
-            }
-            catch (Exception ex) when (_controller.CanRetry(++attempt, ex, ref failover, out var delay))
-            {
-                _controller.FailoverOrDelay(delay);
-            }
-        }
-    }
-
     /// <summary>The retry loop.</summary>
     /// <remarks>
     /// <para>
@@ -226,34 +183,6 @@ internal sealed class RespRetryExecutor : RespExecutorBase
             }
 
             pending = _inner.SendAsync(request, cancellationToken);
-        }
-    }
-
-    /// <inheritdoc cref="Awaited"/>
-    private async ValueTask<RespPayload> AwaitedPair(
-        ValueTask<RespPayload> pending,
-        RespExecutorBase pairs,
-        RespRequest preamble,
-        RespRequest request,
-        IRespPreambleGate? gate,
-        CancellationToken cancellationToken)
-    {
-        int attempt = 0;
-        CancellationToken failover = GetNextFailover();
-        while (true)
-        {
-            try
-            {
-                return await pending.ConfigureAwait(false);
-            }
-            catch (Exception ex) when (_controller.CanRetry(++attempt, ex, ref failover, out var delay))
-            {
-                await _controller.FailoverOrDelayAsync(delay).ConfigureAwait(false);
-            }
-
-            // the gate is re-consulted on each attempt, which is what makes replaying a pair correct: a
-            // retry after a dropped connection lands on a fresh one, where the preamble is needed again
-            pending = pairs.SendAsync(preamble, request, gate, cancellationToken);
         }
     }
 

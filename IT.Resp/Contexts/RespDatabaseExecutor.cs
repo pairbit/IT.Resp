@@ -94,19 +94,6 @@ namespace StackExchange.Redis
             => _inner.IdentifyEndpointAsync(key, flags, cancellationToken);
 
         /// <inheritdoc/>
-        /// <remarks>
-        /// Forwarded: the preamble belongs to the connection this view sits over, and a <c>SCRIPT LOAD</c>
-        /// names no database, so there is nothing of this view's own to apply to it.
-        /// </remarks>
-        internal override ValueTask SendPreambleAsync(
-            RespRequest preamble, IRespPreambleGate? gate, CancellationToken cancellationToken = default)
-            => _inner.SendPreambleAsync(preamble, gate, cancellationToken);
-
-        /// <inheritdoc/>
-        internal override void SendPreamble(RespRequest preamble, IRespPreambleGate? gate)
-            => _inner.SendPreamble(preamble, gate);
-
-        /// <inheritdoc/>
         /// <remarks>Named with THIS view's database, as the untyped send is.</remarks>
         internal override ValueTask<TResult> SendTypedAsync<TResult>(
             RespRequest request, IRespHandler<TResult> handler, CancellationToken cancellationToken)

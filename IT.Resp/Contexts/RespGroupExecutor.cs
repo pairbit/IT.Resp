@@ -100,18 +100,6 @@ namespace StackExchange.Redis
         internal override bool Transactional => _active() is { Transactional: true };
 
         /// <inheritdoc/>
-        public override ValueTask<RespPayload> SendAsync(
-            RespRequest preamble,
-            RespRequest request,
-            IRespPreambleGate? gate,
-            CancellationToken cancellationToken = default)
-            => Active().SendAsync(preamble, request, gate, cancellationToken);
-
-        /// <inheritdoc/>
-        internal override RespPayload Send(RespRequest preamble, RespRequest request, IRespPreambleGate? gate)
-            => Active().Send(preamble, request, gate);
-
-        /// <inheritdoc/>
         internal override bool CanWriteRuns => _active() is { CanWriteRuns: true };
 
         /// <inheritdoc/>

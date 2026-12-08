@@ -229,18 +229,6 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="Accumulates"/>
         internal override bool Transactional => false;
 
-        /// <inheritdoc cref="CanWritePreamble"/>
-        public override ValueTask<RespPayload> SendAsync(
-            RespRequest preamble,
-            RespRequest request,
-            IRespPreambleGate? gate,
-            CancellationToken cancellationToken = default)
-            => Route(in request).SendAsync(preamble, Routed(in request), gate, cancellationToken);
-
-        /// <inheritdoc/>
-        internal override RespPayload Send(RespRequest preamble, RespRequest request, IRespPreambleGate? gate)
-            => Route(in request).Send(preamble, Routed(in request), gate);
-
         /// <inheritdoc/>
         internal override bool CanWriteRuns
             => ResolveFor(default, RedisCommand.MULTI, CommandFlags.None) is { CanWriteRuns: true };
@@ -299,22 +287,6 @@ namespace StackExchange.Redis
                 : _any(RedisCommand.PING, flags);
             return target is null ? default : target.IdentifyEndpointAsync(key, flags, cancellationToken);
         }
-
-        /// <inheritdoc/>
-        /// <remarks>
-        /// Routed like anything else, and forwarded so that whoever owns the connection can keep the
-        /// preamble out of a profiling session and tell the gate it succeeded. Not forwarding it meant the
-        /// base implementation ran here - sending the preamble as an ordinary command - so a
-        /// <c>SCRIPT LOAD</c> the caller never issued appeared in their profile and the belief it
-        /// establishes was never recorded.
-        /// </remarks>
-        internal override ValueTask SendPreambleAsync(
-            RespRequest preamble, IRespPreambleGate? gate, CancellationToken cancellationToken = default)
-            => Route(in preamble).SendPreambleAsync(preamble, gate, cancellationToken);
-
-        /// <inheritdoc/>
-        internal override void SendPreamble(RespRequest preamble, IRespPreambleGate? gate)
-            => Route(in preamble).SendPreamble(preamble, gate);
 
         /// <inheritdoc/>
         public override RespPayload Send(in RespRequest request) => Route(in request).Send(Routed(in request));

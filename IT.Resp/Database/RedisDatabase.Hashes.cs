@@ -347,13 +347,5 @@ namespace StackExchange.Redis
         /// set never reaches the server, and reports the same "nothing was written" it would have.
         /// </summary>
         private static RedisValue AsValue(bool written) => written ? 1 : 0;
-
-        /// <inheritdoc/>
-        public void HashImport(RedisKey key, HashImport fieldSet, ReadOnlyMemory<RedisValue> values, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Hashes.ImportAsync(key, fieldSet, values.Span, flags));
-
-        /// <inheritdoc/>
-        public Task HashImportAsync(RedisKey key, HashImport fieldSet, ReadOnlyMemory<RedisValue> values, CommandFlags flags = CommandFlags.None)
-            => _inner.Hashes.ImportAsync(key, fieldSet, values.Span, flags).AsTask(AsyncState, flags);
     }
 }
