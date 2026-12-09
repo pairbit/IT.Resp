@@ -136,34 +136,6 @@ namespace StackExchange.Redis
             => _inner.Strings.GetSet(key, value, flags).AsTask(AsyncState, flags);
 
         /// <inheritdoc/>
-        /// <remarks>
-        /// <c>GetArray</c>, not <c>Get</c>: this signature promises an array the caller owns, so it takes
-        /// the sibling that produces one directly rather than renting a lease and copying out of it.
-        /// </remarks>
-        public RedisValue[] StringGet(RedisKey[] keys, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Strings.GetArray(Required(keys, nameof(keys)), flags));
-
-        /// <inheritdoc cref="StringGet(RedisKey[], CommandFlags)"/>
-        public Task<RedisValue[]> StringGetAsync(RedisKey[] keys, CommandFlags flags = CommandFlags.None)
-            => _inner.Strings.GetArray(Required(keys, nameof(keys)), flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
-        public Lease<byte>? StringGetLease(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Strings.GetWritableLease(key, flags));
-
-        /// <inheritdoc/>
-        public Task<Lease<byte>?> StringGetLeaseAsync(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => _inner.Strings.GetWritableLease(key, flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
-        public RedisValue StringGetRange(RedisKey key, long start, long end, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Strings.GetRangeAsync(key, start, end, flags));
-
-        /// <inheritdoc/>
-        public Task<RedisValue> StringGetRangeAsync(RedisKey key, long start, long end, CommandFlags flags = CommandFlags.None)
-            => _inner.Strings.GetRangeAsync(key, start, end, flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
         public RedisValue StringGetDelete(RedisKey key, CommandFlags flags = CommandFlags.None)
             => Wait(Blocking.Strings.GetDeleteAsync(key, flags));
 

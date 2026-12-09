@@ -38,12 +38,6 @@ namespace StackExchange.Redis
 
         RedisValue StringGet(RedisKey key, CommandFlags flags = CommandFlags.None);
 
-        RedisValue[] StringGet(RedisKey[] keys, CommandFlags flags = CommandFlags.None);
-
-        Lease<byte>? StringGetLease(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        RedisValue StringGetRange(RedisKey key, long start, long end, CommandFlags flags = CommandFlags.None);
-
         RedisValue StringGetSet(RedisKey key, RedisValue value, CommandFlags flags = CommandFlags.None);
 
         RedisValue StringGetSetExpiry(RedisKey key, TimeSpan? expiry, CommandFlags flags = CommandFlags.None);
