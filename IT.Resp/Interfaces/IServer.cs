@@ -84,47 +84,6 @@ namespace StackExchange.Redis
         int DatabaseCount { get; }
 
         /// <summary>
-        /// The <c>CLIENT KILL</c> command closes a given client connection identified by <c>ip:port</c>.
-        /// The <c>ip:port</c> should match a line returned by the <c>CLIENT LIST</c> command.
-        /// Due to the single-threaded nature of Redis, it is not possible to kill a client connection while it is executing a command.
-        /// From the client point of view, the connection can never be closed in the middle of the execution of a command.
-        /// However, the client will notice the connection has been closed only when the next command is sent (and results in network error).
-        /// </summary>
-        /// <param name="endpoint">The endpoint of the client to kill.</param>
-        /// <param name="flags">The command flags to use.</param>
-        /// <remarks><seealso href="https://redis.io/commands/client-kill"/></remarks>
-        void ClientKill(EndPoint endpoint, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="ClientKill(System.Net.EndPoint, CommandFlags)"/>
-        Task ClientKillAsync(EndPoint endpoint, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// The CLIENT KILL command closes multiple connections that match the specified filters.
-        /// </summary>
-        /// <param name="id">The ID of the client to kill.</param>
-        /// <param name="clientType">The type of client.</param>
-        /// <param name="endpoint">The endpoint to kill.</param>
-        /// <param name="skipMe">Whether to skip the current connection.</param>
-        /// <param name="flags">The command flags to use.</param>
-        /// <returns>the number of clients killed.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/client-kill"/></remarks>
-        long ClientKill(long? id = null, ClientType? clientType = null, EndPoint? endpoint = null, bool skipMe = true, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="ClientKill(long?, ClientType?, System.Net.EndPoint?, bool, CommandFlags)"/>
-        Task<long> ClientKillAsync(long? id = null, ClientType? clientType = null, EndPoint? endpoint = null, bool skipMe = true, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// The CLIENT KILL command closes multiple connections that match the specified filters.
-        /// </summary>
-        /// <param name="filter">The filter to use in choosing which clients to kill.</param>
-        /// <param name="flags">The command flags to use.</param>
-        /// <returns>the number of clients killed.</returns>
-        long ClientKill(ClientKillFilter filter, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="ClientKill(ClientKillFilter, CommandFlags)"/>
-        Task<long> ClientKillAsync(ClientKillFilter filter, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// The <c>CLIENT LIST</c> command returns information and statistics about the client connections server in a mostly human readable format.
         /// </summary>
         /// <param name="flags">The command flags to use.</param>
