@@ -42,9 +42,7 @@ public sealed partial class ServerEndPoint
     /// </para>
     /// </remarks>
     private MaintenanceNotificationMode MaintenanceMode
-        => Multiplexer.IsGroupMember
-            ? MaintenanceNotificationMode.Disabled
-            : Multiplexer.RawConfig.MaintenanceNotifications;
+        => Multiplexer.RawConfig.MaintenanceNotifications;
 
     /// <summary>
     /// Whether to ask this server for maintenance notifications during handshake.

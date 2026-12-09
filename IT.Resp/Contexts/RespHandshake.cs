@@ -824,17 +824,6 @@ namespace StackExchange.Redis
         private static async Task RequestMaintenanceNotificationsAsync(
             RespDatabaseContext context, ServerEndPoint server, ConnectedTransportFacts connected)
         {
-            // A GROUP MEMBER NEVER ASKS, and has to be told that it is not asking: a caller who wrote
-            // maintNotifications=Enabled asked for a guarantee and is not getting it, and the alternative
-            // to saying so is a deployment where the feature is silently absent with nothing to explain
-            // it. The v3 handshake warned in exactly this position.
-            if (server.Multiplexer.IsGroupMember
-                && server.Multiplexer.RawConfig.MaintenanceNotifications != MaintenanceNotificationMode.Disabled)
-            {
-                server.Multiplexer.Logger?.LogWarningMaintenanceNotificationsSuppressedForGroup(
-                    new(server), server.Multiplexer.RawConfig.MaintenanceNotifications);
-            }
-
             // ON THE INTENT, not on what was negotiated, which looks like the worse choice and is not.
             // This core knows the protocol by now and could skip a request it can see is pointless - but
             // the v3 core asked whenever RESP3 was requested and settled a downgrade afterwards, and

@@ -62,16 +62,6 @@ namespace StackExchange.Redis
         internal Availability.CircuitBreaker? GroupCircuitBreaker { get; private set; }
 
         /// <summary>
-        /// Whether this multiplexer is one member of a multi-group (geo-redundant) connection.
-        /// </summary>
-        /// <remarks>
-        /// Not the same as having a group circuit breaker: that is optional configuration, while this is
-        /// membership, and something that must not run inside a group needs to know regardless of how the
-        /// group was configured.
-        /// </remarks>
-        internal bool IsGroupMember { get; private set; }
-
-        /// <summary>
         /// The circuit-breaker that physical connections for this multiplexer should use, if any.
         /// </summary>
         internal Availability.CircuitBreaker? EffectiveCircuitBreaker => GroupCircuitBreaker ?? RawConfig.CircuitBreaker;
@@ -170,9 +160,9 @@ namespace StackExchange.Redis
             lastHeartbeatTicks = Environment.TickCount;
         }
 
-        private static ConnectionMultiplexer CreateMultiplexer(ConfigurationOptions configuration, ILogger? log, ServerType? serverType, out EventHandler<ConnectionFailedEventArgs>? connectHandler, EndPointCollection? endpoints = null, Availability.CircuitBreaker? groupCircuitBreaker = null, bool isGroupMember = false)
+        private static ConnectionMultiplexer CreateMultiplexer(ConfigurationOptions configuration, ILogger? log, ServerType? serverType, out EventHandler<ConnectionFailedEventArgs>? connectHandler, EndPointCollection? endpoints = null, Availability.CircuitBreaker? groupCircuitBreaker = null)
         {
-            var muxer = new ConnectionMultiplexer(configuration, serverType, endpoints, groupCircuitBreaker) { IsGroupMember = isGroupMember };
+            var muxer = new ConnectionMultiplexer(configuration, serverType, endpoints, groupCircuitBreaker);
             connectHandler = null;
             if (log is not null)
             {
@@ -582,7 +572,7 @@ namespace StackExchange.Redis
                 : ConnectImplAsync(configuration, log);
         }
 
-        private static async Task<ConnectionMultiplexer> ConnectImplAsync(ConfigurationOptions configuration, TextWriter? writer = null, ServerType? serverType = null, Availability.CircuitBreaker? groupCircuitBreaker = null, bool isGroupMember = false, EndPointCollection? endpoints = null, bool synchronousConnect = false)
+        private static async Task<ConnectionMultiplexer> ConnectImplAsync(ConfigurationOptions configuration, TextWriter? writer = null, ServerType? serverType = null, Availability.CircuitBreaker? groupCircuitBreaker = null, EndPointCollection? endpoints = null, bool synchronousConnect = false)
         {
             ConnectionMultiplexer? killMe = null;
             EventHandler<ConnectionFailedEventArgs>? connectHandler = null;
@@ -595,7 +585,7 @@ namespace StackExchange.Redis
                 if (synchronousConnect) log?.LogInformationConnectingSync(RuntimeInformation.FrameworkDescription, Utils.GetLibVersion());
                 else log?.LogInformationConnectingAsync(RuntimeInformation.FrameworkDescription, Utils.GetLibVersion());
 
-                muxer = CreateMultiplexer(configuration, log, serverType, out connectHandler, endpoints: endpoints, groupCircuitBreaker: groupCircuitBreaker, isGroupMember: isGroupMember);
+                muxer = CreateMultiplexer(configuration, log, serverType, out connectHandler, endpoints: endpoints, groupCircuitBreaker: groupCircuitBreaker);
                 killMe = muxer;
                 Interlocked.Increment(ref muxer._connectAttemptCount);
                 var configure = muxer.ReconfigureAsync(first: true, reconfigureAll: false, log, null, "connect").ObserveErrors();
