@@ -44,32 +44,11 @@ namespace StackExchange.Redis
 
         private void Wait(ValueTask pending) => SyncWait.Wait(pending, multiplexer);
 
-        public RedisKey InventKey(RedisKey prefix = default)
-        {
-            var guid = Guid.NewGuid();
-            if (server.ServerType is ServerType.Cluster)
-            {
-                var slot = server.GetServableSlot();
-                if (slot is null) return RedisKey.Null;
-                return ServerSelectionStrategy.CreateKeyForSlot(slot.Value, guid.ToString()).Prepend(prefix);
-            }
-            return prefix.Append(guid.ToString());
-        }
-
-        public ClientInfo[] ClientList(CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Diagnostics.ClientListArray(flags));
-
         public Task<ClientInfo[]> ClientListAsync(CommandFlags flags = CommandFlags.None)
             => Context.Diagnostics.ClientListArray(flags).AsTask(asyncState, flags);
 
-        public ClusterConfiguration? ClusterNodes(CommandFlags flags = CommandFlags.None)
-            => Wait(ClusterNodesCore(flags));
-
         public Task<ClusterConfiguration?> ClusterNodesAsync(CommandFlags flags = CommandFlags.None)
             => ClusterNodesCore(flags).AsTask(asyncState, flags);
-
-        public string? ClusterNodesRaw(CommandFlags flags = CommandFlags.None)
-            => Wait(ClusterNodesRawCore(flags));
 
         public Task<string?> ClusterNodesRawAsync(CommandFlags flags = CommandFlags.None)
             => ClusterNodesRawCore(flags).AsTask(asyncState, flags);
@@ -108,139 +87,11 @@ namespace StackExchange.Redis
             }
         }
 
-        public KeyValuePair<string, string>[] ConfigGet(RedisValue pattern = default, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Config.GetArray(pattern, flags));
-
         public Task<KeyValuePair<string, string>[]> ConfigGetAsync(RedisValue pattern = default, CommandFlags flags = CommandFlags.None)
             => Context.Config.GetArray(pattern, flags).AsTask(asyncState, flags);
 
-        public void ConfigResetStatistics(CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Config.ResetStatisticsAsync(flags));
-
-        public Task ConfigResetStatisticsAsync(CommandFlags flags = CommandFlags.None)
-            => Context.Config.ResetStatisticsAsync(flags).AsTask(asyncState, flags);
-
-        public void ConfigRewrite(CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Config.RewriteAsync(flags));
-
-        public Task ConfigRewriteAsync(CommandFlags flags = CommandFlags.None)
-            => Context.Config.RewriteAsync(flags).AsTask(asyncState, flags);
-
-        public void ConfigSet(RedisValue setting, RedisValue value, CommandFlags flags = CommandFlags.None)
-        {
-            Wait(Context.Config.SetAsync(setting, value, flags));
-            RelearnSetting(setting);
-        }
-
-        public Task ConfigSetAsync(RedisValue setting, RedisValue value, CommandFlags flags = CommandFlags.None)
-        {
-            var task = Context.Config.SetAsync(setting, value, flags).AsTask(asyncState, flags);
-            RelearnSetting(setting);
-            return task;
-        }
-
-        /// <summary>Read back a setting the caller just changed, so the client's model of it is current.</summary>
-        /// <param name="setting">The setting that was changed.</param>
-        /// <remarks>
-        /// <para>
-        /// <b>The reply is not the point</b>: <c>RespHandshake.ApplySetting</c> is - the same rule discovery
-        /// uses at connect, which is how <c>databases</c>, <c>timeout</c> and <c>replica-read-only</c> stay
-        /// true after a caller changes them. Fire-and-forget, as the v3 read-back was: it is sent after
-        /// the <c>SET</c> on the same path, so it observes it, and nobody waits on it.
-        /// </para>
-        /// <para>
-        /// Only for settings the model holds; anything else would be a round trip to learn nothing.
-        /// </para>
-        /// </remarks>
-        private void RelearnSetting(RedisValue setting)
-        {
-            var name = (string?)setting;
-            if (name is not ("timeout" or "databases" or "replica-read-only" or "slave-read-only")) return;
-            _ = RelearnSettingAsync(name);
-        }
-
-        private async Task RelearnSettingAsync(string name)
-        {
-            try
-            {
-                foreach (var pair in await Context.Config.GetArray(name.AsRedisValue(), CommandFlags.None).ConfigureAwait(false))
-                {
-                    RespHandshake.ApplySetting(server, pair.Key, pair.Value);
-                }
-            }
-            catch (Exception ex)
-            {
-                // the change itself succeeded or failed on its own task; this only keeps the model current
-                System.Diagnostics.Debug.WriteLine(ex.Message);
-            }
-        }
-
-        public long CommandCount(CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Diagnostics.CommandCountAsync(flags));
-
-        public Task<long> CommandCountAsync(CommandFlags flags = CommandFlags.None)
-            => Context.Diagnostics.CommandCountAsync(flags).AsTask(asyncState, flags);
-
-        public RedisKey[] CommandGetKeys(RedisValue[] command, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Diagnostics.CommandGetKeysArray(command, flags));
-
-        public Task<RedisKey[]> CommandGetKeysAsync(RedisValue[] command, CommandFlags flags = CommandFlags.None)
-            => Context.Diagnostics.CommandGetKeysArray(command, flags).AsTask(asyncState, flags);
-
-        public string[] CommandList(RedisValue? moduleName = null, RedisValue? category = null, RedisValue? pattern = null, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Diagnostics.CommandListArray(moduleName, category, pattern, flags));
-
-        public Task<string[]> CommandListAsync(RedisValue? moduleName = null, RedisValue? category = null, RedisValue? pattern = null, CommandFlags flags = CommandFlags.None)
-            => Context.Diagnostics.CommandListArray(moduleName, category, pattern, flags).AsTask(asyncState, flags);
-
-        public RedisValue Echo(RedisValue message, CommandFlags flags)
-            => Wait(Context.Diagnostics.EchoAsync(message, flags));
-
-        public Task<RedisValue> EchoAsync(RedisValue message, CommandFlags flags)
-            => Context.Diagnostics.EchoAsync(message, flags).AsTask(asyncState, flags);
-
-        public ServerCounters GetCounters() => server.GetCounters();
-
-        /// <inheritdoc/>
-        /// <remarks>
-        /// <b>On the context surface</b>, which for a server means this endpoint's own connection - see
-        /// D2.4. <c>INFO</c> is node-local by nature: the answer describes the server that was asked, so
-        /// sending it anywhere else answers a different question.
-        /// </remarks>
-        public IGrouping<string, KeyValuePair<string, string>>[] Info(RedisValue section = default, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Diagnostics.InfoAsync(section, flags));
-
-        /// <inheritdoc/>
-        /// <remarks><inheritdoc cref="Info" path="/remarks"/></remarks>
-        public Task<IGrouping<string, KeyValuePair<string, string>>[]> InfoAsync(RedisValue section = default, CommandFlags flags = CommandFlags.None)
-            => Context.Diagnostics.InfoAsync(section, flags).AsTask(asyncState, flags);
-
-        /// <inheritdoc/>
-        /// <remarks><inheritdoc cref="Info" path="/remarks"/></remarks>
-        public string? InfoRaw(RedisValue section = default, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Diagnostics.InfoRawAsync(section, flags));
-
-        /// <inheritdoc/>
-        /// <remarks><inheritdoc cref="Info" path="/remarks"/></remarks>
         public Task<string?> InfoRawAsync(RedisValue section = default, CommandFlags flags = CommandFlags.None)
             => Context.Diagnostics.InfoRawAsync(section, flags).AsTask(asyncState, flags);
-
-        public DateTime LastSave(CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Diagnostics.LastSaveAsync(flags));
-
-        public Task<DateTime> LastSaveAsync(CommandFlags flags = CommandFlags.None)
-            => Context.Diagnostics.LastSaveAsync(flags).AsTask(asyncState, flags);
-
-        public void MakeMaster(ReplicationChangeOptions options, TextWriter? log = null)
-        {
-            // Do you believe in magic?
-            multiplexer.MakePrimaryAsync(server, options, log).Wait(60000);
-        }
-
-        public async Task MakePrimaryAsync(ReplicationChangeOptions options, TextWriter? log = null)
-        {
-            await multiplexer.MakePrimaryAsync(server, options, log).ForAwait();
-        }
 
         /// <summary>ROLE, per .</summary>
         /// <param name="flags">Command flags.</param>
@@ -427,85 +278,20 @@ namespace StackExchange.Redis
             }
         }
 
-        // SENTINEL: on the context, like every other server command, so that a sentinel is asked over the
-        // connection the core holds to it - see SentinelCommands for the replies' shapes.
-        public EndPoint? SentinelGetMasterAddressByName(string serviceName, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Raw.SentinelPrimaryAddress(serviceName, flags));
-
         public Task<EndPoint?> SentinelGetMasterAddressByNameAsync(string serviceName, CommandFlags flags = CommandFlags.None)
             => Context.Raw.SentinelPrimaryAddress(serviceName, flags).AsTask(asyncState, flags);
-
-        public EndPoint[] SentinelGetSentinelAddresses(string serviceName, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Raw.SentinelSentinelAddresses(serviceName, flags)) ?? [];
 
         public Task<EndPoint[]> SentinelGetSentinelAddressesAsync(string serviceName, CommandFlags flags = CommandFlags.None)
             => Context.Raw.SentinelSentinelAddresses(serviceName, flags).AsTask(asyncState, flags);
 
-        public EndPoint[] SentinelGetReplicaAddresses(string serviceName, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Raw.SentinelReplicaAddresses(serviceName, server.GetFeatures().ReplicaCommands, flags)) ?? [];
-
         public Task<EndPoint[]> SentinelGetReplicaAddressesAsync(string serviceName, CommandFlags flags = CommandFlags.None)
             => Context.Raw.SentinelReplicaAddresses(serviceName, server.GetFeatures().ReplicaCommands, flags).AsTask(asyncState, flags);
-
-        public KeyValuePair<string, string>[] SentinelMaster(string serviceName, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Raw.SentinelPrimary(serviceName, flags)) ?? [];
 
         public Task<KeyValuePair<string, string>[]> SentinelMasterAsync(string serviceName, CommandFlags flags = CommandFlags.None)
             => Context.Raw.SentinelPrimary(serviceName, flags).AsTask(asyncState, flags);
 
-        public void SentinelFailover(string serviceName, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Raw.SentinelFailover(serviceName, flags));
-
-        public Task SentinelFailoverAsync(string serviceName, CommandFlags flags = CommandFlags.None)
-            => Context.Raw.SentinelFailover(serviceName, flags).AsTask(asyncState, flags);
-
-        public KeyValuePair<string, string>[][] SentinelMasters(CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Raw.SentinelPrimaries(flags)) ?? [];
-
-        public Task<KeyValuePair<string, string>[][]> SentinelMastersAsync(CommandFlags flags = CommandFlags.None)
-            => Context.Raw.SentinelPrimaries(flags).AsTask(asyncState, flags);
-
-        public KeyValuePair<string, string>[][] SentinelReplicas(string serviceName, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Raw.SentinelReplicas(serviceName, server.GetFeatures().ReplicaCommands, flags)) ?? [];
-
         public Task<KeyValuePair<string, string>[][]> SentinelReplicasAsync(string serviceName, CommandFlags flags = CommandFlags.None)
             => Context.Raw.SentinelReplicas(serviceName, server.GetFeatures().ReplicaCommands, flags).AsTask(asyncState, flags);
-
-        public KeyValuePair<string, string>[][] SentinelSentinels(string serviceName, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Raw.SentinelSentinels(serviceName, flags)) ?? [];
-
-        public Task<KeyValuePair<string, string>[][]> SentinelSentinelsAsync(string serviceName, CommandFlags flags = CommandFlags.None)
-            => Context.Raw.SentinelSentinels(serviceName, flags).AsTask(asyncState, flags);
-
-        /// <summary>
-        /// The database an ad-hoc command should run against when the caller named a server but no database.
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// A command that needs one gets the configured default, exactly as the database-taking overload of
-        /// <see cref="Execute(int?, string, ICollection{object}, CommandFlags)"/> does for a null database, and
-        /// as <see cref="DatabaseSize(int, CommandFlags)"/> and its siblings already do. Anything else is left
-        /// alone at -1, so no <c>SELECT</c> is emitted and the connection's current database is undisturbed.
-        /// </para>
-        /// <para>
-        /// Without this these commands are simply refused: ad-hoc commands used to travel as
-        /// <see cref="RedisCommand.UNKNOWN"/> and so skipped the database assertion entirely, until they
-        /// started being recognised for the sake of <see cref="CommandMap"/> aliasing. The sibling path from
-        /// <c>IDatabase</c> got a matching allowance at the time (it strips a database that is not needed);
-        /// this is the other half of it.
-        /// </para>
-        /// </remarks>
-        private int DatabaseForAdHoc(string command)
-            => RedisCommandMetadata.TryParseCI(command, out var known)
-                && known is not RedisCommand.UNKNOWN
-                && CommandFlagsInternal.RequiresDatabase(known)
-                    ? multiplexer.ApplyDefaultDatabase(-1)
-                    : -1;
-
-        /// <summary>
-        /// For testing only: Check if the server can simulate connection failure.
-        /// </summary>
-        internal bool CanSimulateConnectionFailure => server.CanSimulateConnectionFailure;
 
         /// <summary>
         /// For testing only.
