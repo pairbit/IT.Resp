@@ -491,157 +491,6 @@ namespace StackExchange.Redis
         /// <remarks><seealso href="https://redis.io/commands/append"/></remarks>
         long StringAppend(RedisKey key, RedisValue value, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="StringBitCount(RedisKey, long, long, StringIndexType, CommandFlags)" />
-        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
-        long StringBitCount(RedisKey key, long start, long end, CommandFlags flags);
-
-        /// <summary>
-        /// Count the number of set bits (population counting) in a string.
-        /// By default all the bytes contained in the string are examined.
-        /// It is possible to specify the counting operation only in an interval passing the additional arguments start and end.
-        /// Like for the GETRANGE command start and end can contain negative values in order to index bytes starting from the end of the string, where -1 is the last byte, -2 is the penultimate, and so forth.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="start">The start byte to count at.</param>
-        /// <param name="end">The end byte to count at.</param>
-        /// <param name="indexType">In Redis 7+, we can choose if <paramref name="start"/> and <paramref name="end"/> specify a bit index or byte index (defaults to <see cref="StringIndexType.Byte"/>).</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The number of bits set to 1.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/bitcount"/></remarks>
-        long StringBitCount(RedisKey key, long start = 0, long end = -1, StringIndexType indexType = StringIndexType.Byte, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Performs a single arbitrary-width integer operation on the string at <paramref name="key"/>,
-        /// treating it as an array of bitfields.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="operation">The operation to perform.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>
-        /// The value read (for <see cref="BitFieldOperation.Get"/>), the previous value (for
-        /// <see cref="BitFieldOperation.Set"/>) or the new value (for
-        /// <see cref="BitFieldOperation.IncrementBy"/>); <see langword="null"/> if the operation was
-        /// skipped because of <see cref="BitFieldOverflow.Fail"/>.
-        /// </returns>
-        /// <remarks><seealso href="https://redis.io/commands/bitfield"/></remarks>
-#pragma warning disable RS0026 // competing overloads - disambiguated via parameter types
-        long? StringBitField(RedisKey key, BitFieldOperation operation, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Performs a batch of arbitrary-width integer operations on the string at <paramref name="key"/>,
-        /// treating it as an array of bitfields. The operations are applied in order, and the result has
-        /// one element per operation.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="operations">The operations to perform; an empty batch is a no-op.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>
-        /// One element per operation, in order; an element is <see langword="null"/> if that operation was
-        /// skipped because of <see cref="BitFieldOverflow.Fail"/>. Empty for an empty batch, or when the
-        /// result is not observable (<see cref="CommandFlags.FireAndForget"/>). The caller owns the lease.
-        /// </returns>
-        /// <remarks>
-        /// <para><seealso href="https://redis.io/commands/bitfield"/></para>
-        /// <para>
-        /// If every operation is a <see cref="BitFieldOperation.Get"/> this is issued as <c>BITFIELD_RO</c>
-        /// where the server supports it (6.0 and above), so it can be served by a replica; otherwise it is
-        /// issued as <c>BITFIELD</c>, which the server treats as a write and will only accept on a primary.
-        /// </para>
-        /// </remarks>
-        Lease<long?> StringBitField(RedisKey key, ReadOnlyMemory<BitFieldOperation> operations, CommandFlags flags = CommandFlags.None);
-#pragma warning restore RS0026
-
-        /// <summary>
-        /// Perform a bitwise operation between multiple keys (containing string values) and store the result in the destination key.
-        /// The BITOP command supports four bitwise operations; note that NOT is a unary operator: the second key should be omitted in this case
-        /// and only the first key will be considered.
-        /// The result of the operation is always stored at <paramref name="destination"/>.
-        /// </summary>
-        /// <param name="operation">The operation to perform.</param>
-        /// <param name="destination">The destination key to store the result in.</param>
-        /// <param name="first">The first key to get the bit value from.</param>
-        /// <param name="second">The second key to get the bit value from.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The size of the string stored in the destination key, that is equal to the size of the longest input string.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/bitop"/></remarks>
-        long StringBitOperation(Bitwise operation, RedisKey destination, RedisKey first, RedisKey second = default, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Perform a bitwise operation between multiple keys (containing string values) and store the result in the destination key.
-        /// The BITOP command supports four bitwise operations; note that NOT is a unary operator.
-        /// The result of the operation is always stored at <paramref name="destination"/>.
-        /// </summary>
-        /// <param name="operation">The operation to perform.</param>
-        /// <param name="destination">The destination key to store the result in.</param>
-        /// <param name="keys">The keys to get the bit values from.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The size of the string stored in the destination key, that is equal to the size of the longest input string.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/bitop"/></remarks>
-        long StringBitOperation(Bitwise operation, RedisKey destination, RedisKey[] keys, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="StringBitPosition(RedisKey, bool, long, long, StringIndexType, CommandFlags)" />
-        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
-        long StringBitPosition(RedisKey key, bool bit, long start, long end, CommandFlags flags);
-
-        /// <summary>
-        /// Return the position of the first bit set to 1 or 0 in a string.
-        /// The position is returned thinking at the string as an array of bits from left to right where the first byte most significant bit is at position 0, the second byte most significant bit is at position 8 and so forth.
-        /// A <paramref name="start"/> and <paramref name="end"/> may be specified - these are in bytes, not bits.
-        /// <paramref name="start"/> and <paramref name="end"/> can contain negative values in order to index bytes starting from the end of the string, where -1 is the last byte, -2 is the penultimate, and so forth.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="bit">True to check for the first 1 bit, false to check for the first 0 bit.</param>
-        /// <param name="start">The position to start looking (defaults to 0).</param>
-        /// <param name="end">The position to stop looking (defaults to -1, the last byte); <see cref="StringIndex.Unbounded"/> leaves the range open-ended, which is not the same thing when <paramref name="bit"/> is <c>false</c> - see the remarks.</param>
-        /// <param name="indexType">In Redis 7+, we can choose if <paramref name="start"/> and <paramref name="end"/> specify a bit index or byte index (defaults to <see cref="StringIndexType.Byte"/>).</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>
-        /// The command returns the position of the first bit set to 1 or 0 according to the request.
-        /// If we look for set bits(the bit argument is 1) and the string is empty or composed of just zero bytes, -1 is returned.
-        /// </returns>
-        /// <remarks>
-        /// <para><seealso href="https://redis.io/commands/bitpos"/></para>
-        /// <para>
-        /// When looking for a clear bit (<paramref name="bit"/> is <c>false</c>), the server treats an explicit
-        /// range differently from an open-ended one: with an explicit <paramref name="end"/> the search is confined
-        /// to the string, so a string of all-set bits gives -1, whereas with no end at all the result is the first
-        /// bit past the end of the string. Pass <see cref="StringIndex.Unbounded"/> as <paramref name="end"/> for
-        /// the latter; that requires <see cref="StringIndexType.Byte"/>, since the server accepts a bit/byte index
-        /// type only after an explicit end.
-        /// </para>
-        /// </remarks>
-        long StringBitPosition(RedisKey key, bool bit, long start = 0, long end = -1, StringIndexType indexType = StringIndexType.Byte, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Returns the positions of the bits set to 1 (or, when <paramref name="bit"/> is <c>false</c>, set to 0) in a range of a string or bitmap, in ascending order.
-        /// Positions are counted as in <see cref="StringBitPosition(RedisKey, bool, long, long, StringIndexType, CommandFlags)"/>: the string is an array of bits from left to right, where the most significant bit of the first byte is position 0.
-        /// </summary>
-        /// <param name="key">The key of the string or bitmap.</param>
-        /// <param name="bit">True to return the positions of set bits, false to return the positions of clear bits.</param>
-        /// <param name="start">The start of the range (defaults to 0).</param>
-        /// <param name="end">The end of the range, inclusive (defaults to -1, the last byte or bit). Negative values index from the end of the value.</param>
-        /// <param name="indexType">Whether <paramref name="start"/> and <paramref name="end"/> are byte or bit offsets (defaults to <see cref="StringIndexType.Byte"/>).</param>
-        /// <param name="limit">The maximum number of positions to return, lowest first; <c>null</c> returns every match in the range. See the remarks for paging.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The matching bit positions in ascending order; empty when the key does not exist, the range is empty, or nothing matches.</returns>
-        /// <remarks>
-        /// <para><seealso href="https://redis.io/commands/bitrangeintarray"/></para>
-        /// <para>
-        /// Unlike <see cref="StringBitPosition(RedisKey, bool, long, long, StringIndexType, CommandFlags)"/> with <paramref name="bit"/> <c>false</c>,
-        /// the range never extends past the end of the value, so no clear bits are reported beyond it.
-        /// </para>
-        /// <para>
-        /// To page through a large bitmap, pass <paramref name="limit"/> and continue from the last position returned:
-        /// with <see cref="StringIndexType.Bit"/>, the next <paramref name="start"/> is that position plus one;
-        /// with <see cref="StringIndexType.Byte"/>, the server completes the byte containing the last position (so a page can hold up to 7 more than <paramref name="limit"/>),
-        /// and the next <paramref name="start"/> is that position divided by 8, plus one. A page shorter than <paramref name="limit"/> ends the scan.
-        /// Pages are separate commands and do not share a snapshot.
-        /// </para>
-        /// <para>Available from Redis 8.12; older servers reject the command.</para>
-        /// </remarks>
-        [Experimental(Experiments.Server_8_12, UrlFormat = Experiments.UrlFormat)]
-        long[] StringBitPositions(RedisKey key, bool bit, long start = 0, long end = -1, StringIndexType indexType = StringIndexType.Byte, long? limit = null, CommandFlags flags = CommandFlags.None);
-
         /// <summary>
         /// Decrements the number stored at key by decrement.
         /// If the key does not exist, it is set to 0 before performing the operation.
@@ -717,17 +566,6 @@ namespace StackExchange.Redis
         /// <returns>The value of key, or <see langword="null"/> when key does not exist.</returns>
         /// <remarks><seealso href="https://redis.io/commands/get"/></remarks>
         Lease<byte>? StringGetLease(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Returns the bit value at offset in the string value stored at key.
-        /// When offset is beyond the string length, the string is assumed to be a contiguous space with 0 bits.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="offset">The offset in the string to get a bit at.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The bit value stored at offset.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/getbit"/></remarks>
-        bool StringGetBit(RedisKey key, long offset, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
         /// Returns the substring of the string value stored at key, determined by the offsets start and end (both are inclusive).
@@ -973,19 +811,6 @@ namespace StackExchange.Redis
         /// <remarks>This method uses the SET command with the GET option introduced in Redis 6.2.0 instead of the deprecated GETSET command.</remarks>
         /// <remarks><seealso href="https://redis.io/commands/set"/></remarks>
         RedisValue StringSetAndGet(RedisKey key, RedisValue value, TimeSpan? expiry = null, bool keepTtl = false, When when = When.Always, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Sets or clears the bit at offset in the string value stored at key.
-        /// The bit is either set or cleared depending on value, which can be either 0 or 1.
-        /// When key does not exist, a new string value is created.The string is grown to make sure it can hold a bit at offset.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="offset">The offset in the string to set <paramref name="bit"/>.</param>
-        /// <param name="bit">The bit value to set, true for 1, false for 0.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The original bit value stored at offset.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/setbit"/></remarks>
-        bool StringSetBit(RedisKey key, long offset, bool bit, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
         /// Overwrites part of the string stored at key, starting at the specified offset, for the entire length of value.

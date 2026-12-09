@@ -134,38 +134,6 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="IDatabase.StringAppend(RedisKey, RedisValue, CommandFlags)"/>
         Task<long> StringAppendAsync(RedisKey key, RedisValue value, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="StringBitCountAsync(RedisKey, long, long, StringIndexType, CommandFlags)"/>
-        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
-        Task<long> StringBitCountAsync(RedisKey key, long start, long end, CommandFlags flags);
-
-        /// <inheritdoc cref="IDatabase.StringBitCount(RedisKey, long, long, StringIndexType, CommandFlags)"/>
-        Task<long> StringBitCountAsync(RedisKey key, long start = 0, long end = -1, StringIndexType indexType = StringIndexType.Byte, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.StringBitField(RedisKey, BitFieldOperation, CommandFlags)"/>
-#pragma warning disable RS0026 // competing overloads - disambiguated via parameter types
-        Task<long?> StringBitFieldAsync(RedisKey key, BitFieldOperation operation, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.StringBitField(RedisKey, System.ReadOnlyMemory{BitFieldOperation}, CommandFlags)"/>
-        Task<Lease<long?>> StringBitFieldAsync(RedisKey key, ReadOnlyMemory<BitFieldOperation> operations, CommandFlags flags = CommandFlags.None);
-#pragma warning restore RS0026
-
-        /// <inheritdoc cref="IDatabase.StringBitOperation(Bitwise, RedisKey, RedisKey, RedisKey, CommandFlags)"/>
-        Task<long> StringBitOperationAsync(Bitwise operation, RedisKey destination, RedisKey first, RedisKey second = default, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.StringBitOperation(Bitwise, RedisKey, RedisKey[], CommandFlags)"/>
-        Task<long> StringBitOperationAsync(Bitwise operation, RedisKey destination, RedisKey[] keys, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="StringBitPositionAsync(RedisKey, bool, long, long, StringIndexType, CommandFlags)"/>
-        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
-        Task<long> StringBitPositionAsync(RedisKey key, bool bit, long start, long end, CommandFlags flags);
-
-        /// <inheritdoc cref="IDatabase.StringBitPosition(RedisKey, bool, long, long, StringIndexType, CommandFlags)"/>
-        Task<long> StringBitPositionAsync(RedisKey key, bool bit, long start = 0, long end = -1, StringIndexType indexType = StringIndexType.Byte, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.StringBitPositions(RedisKey, bool, long, long, StringIndexType, long?, CommandFlags)"/>
-        [Experimental(Experiments.Server_8_12, UrlFormat = Experiments.UrlFormat)]
-        Task<long[]> StringBitPositionsAsync(RedisKey key, bool bit, long start = 0, long end = -1, StringIndexType indexType = StringIndexType.Byte, long? limit = null, CommandFlags flags = CommandFlags.None);
-
         /// <inheritdoc cref="IDatabase.StringDecrement(RedisKey, long, CommandFlags)"/>
         Task<long> StringDecrementAsync(RedisKey key, long value = 1, CommandFlags flags = CommandFlags.None);
 
@@ -186,9 +154,6 @@ namespace StackExchange.Redis
 
         /// <inheritdoc cref="IDatabase.StringGetLease(RedisKey, CommandFlags)"/>
         Task<Lease<byte>?> StringGetLeaseAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.StringGetBit(RedisKey, long, CommandFlags)"/>
-        Task<bool> StringGetBitAsync(RedisKey key, long offset, CommandFlags flags = CommandFlags.None);
 
         /// <inheritdoc cref="IDatabase.StringGetRange(RedisKey, long, long, CommandFlags)"/>
         Task<RedisValue> StringGetRangeAsync(RedisKey key, long start, long end, CommandFlags flags = CommandFlags.None);
@@ -255,9 +220,6 @@ namespace StackExchange.Redis
 
         /// <inheritdoc cref="IDatabase.StringSetAndGet(RedisKey, RedisValue, TimeSpan?, bool, When, CommandFlags)"/>
         Task<RedisValue> StringSetAndGetAsync(RedisKey key, RedisValue value, TimeSpan? expiry = null, bool keepTtl = false, When when = When.Always, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.StringSetBit(RedisKey, long, bool, CommandFlags)"/>
-        Task<bool> StringSetBitAsync(RedisKey key, long offset, bool bit, CommandFlags flags = CommandFlags.None);
 
         /// <inheritdoc cref="IDatabase.StringSetRange(RedisKey, long, RedisValue, CommandFlags)"/>
         Task<RedisValue> StringSetRangeAsync(RedisKey key, long offset, RedisValue value, CommandFlags flags = CommandFlags.None);
