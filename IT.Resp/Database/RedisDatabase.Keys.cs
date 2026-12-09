@@ -176,29 +176,5 @@
             => expiry.IsAbsolute || expiry.IsRelative
                 ? context.Keys.ExpireAsync(key, expiry, when, flags)
                 : context.Keys.PersistAsync(key, flags);
-
-        /// <inheritdoc/>
-        public string? KeyEncoding(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Keys.EncodingAsync(key, flags));
-
-        /// <inheritdoc/>
-        public Task<string?> KeyEncodingAsync(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => _inner.Keys.EncodingAsync(key, flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
-        public long? KeyRefCount(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Keys.RefCountAsync(key, flags));
-
-        /// <inheritdoc/>
-        public Task<long?> KeyRefCountAsync(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => _inner.Keys.RefCountAsync(key, flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
-        public long? KeyFrequency(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Keys.FrequencyAsync(key, flags));
-
-        /// <inheritdoc/>
-        public Task<long?> KeyFrequencyAsync(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => _inner.Keys.FrequencyAsync(key, flags).AsTask(AsyncState, flags);
     }
 }

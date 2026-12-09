@@ -276,77 +276,9 @@ public static partial class Keys
         => keys.Context.SendAsync<bool>(
             $"{RedisCommand.MOVE}{key}{database}", flags, cancellationToken: cancellationToken);
 
-    /// <summary>DUMP: the serialised form of a key, or null if it is not there.</summary>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="key">The key to serialise.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <para>
-    /// A pooled lease rather than a <c>byte[]</c>, like every other payload on this surface: the caller
-    /// almost always feeds it straight to <c>RESTORE</c> or to a stream, and an array would be a
-    /// per-call allocation nothing can reclaim. It must be disposed.
-    /// </para>
-    /// <para>
-    /// <b>This is cached, and you may not want it to be.</b> It is <i>safe</i> - the payload is a
-    /// deterministic function of the value and the key is tracked, so a write invalidates it like any
-    /// other read. It is just rarely worth it: <c>DUMP</c> is a migration and backup primitive, so the
-    /// read is usually one-shot and the payload is the whole value. A bulk migration will therefore
-    /// spend the cache's budget on entries nothing will ever read again. Pass
-    /// <see cref="CommandFlags.CacheOptOut"/> for that; genuinely large payloads are refused anyway,
-    /// by <see cref="CacheOptions.MaxPayloadBytes"/>.
-    /// </para>
-    /// </remarks>
     public static ValueTask<ReadOnlyLease<byte>?> DumpAsync(this RespKeys keys, RedisKey key, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
         => keys.Context.SendAsync<ReadOnlyLease<byte>?>(
             $"{RedisCommand.DUMP}{key}", flags, cancellationToken: cancellationToken);
-
-    /// <summary>OBJECT ENCODING; how the server is storing the value, or <c>null</c> if the key is gone.</summary>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="key">The key to inspect.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <b>The one of the four that is cacheable.</b> The encoding only changes when the value does - a
-    /// listpack becoming a quicklist, an intset becoming a hashtable - and a write to the key is exactly
-    /// what invalidation reports. The other three answer questions that change <i>without</i> the key
-    /// being written, so nothing would ever tell the cache it was stale; see their remarks.
-    /// </remarks>
-    public static ValueTask<string?> EncodingAsync(this RespKeys keys, RedisKey key, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => keys.Context.SendAsync<string?>(
-            $"{RedisCommand.OBJECT}{RespLiterals.Encoding}{key}", flags, cancellationToken: cancellationToken);
-
-    /// <summary>OBJECT REFCOUNT; the reference count, or <c>null</c> if the key is gone.</summary>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="key">The key to inspect.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <b>Never cached.</b> Shared integers have a process-wide reference count that moves when
-    /// <i>other</i> keys are written, so this answer can go stale with no write to this key at all -
-    /// and a write to this key is the only thing invalidation reports.
-    /// </remarks>
-    public static ValueTask<long?> RefCountAsync(this RespKeys keys, RedisKey key, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => keys.Context.SendAsync<long?>(
-            $"{RedisCommand.OBJECT}{RespLiterals.RefCount}{key}",
-            flags.NeverCached(),
-            cancellationToken: cancellationToken);
-
-    /// <summary>OBJECT FREQ; the LFU access counter, or <c>null</c> if the key is gone.</summary>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="key">The key to inspect.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <b>Never cached</b>, for the sharpest version of the reason: the counter moves on every
-    /// <i>read</i>, so caching it would freeze the very number that reading it is meant to observe.
-    /// Requires an LFU <c>maxmemory-policy</c>; the server errors otherwise.
-    /// </remarks>
-    public static ValueTask<long?> FrequencyAsync(this RespKeys keys, RedisKey key, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => keys.Context.SendAsync<long?>(
-            $"{RedisCommand.OBJECT}{RespLiterals.Freq}{key}",
-            flags.NeverCached(),
-            cancellationToken: cancellationToken);
 
     /// <remarks>
     /// As the hash group's selector, over the un-prefixed commands. The same rejection applies:

@@ -45,15 +45,6 @@ namespace StackExchange.Redis
         byte[]? KeyDump(RedisKey key, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
-        /// Returns the internal encoding for the Redis object stored at <paramref name="key"/>.
-        /// </summary>
-        /// <param name="key">The key to dump.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The Redis encoding for the value or <see langword="null"/> is the key does not exist.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/object-encoding"/></remarks>
-        string? KeyEncoding(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// Returns if key exists.
         /// </summary>
         /// <param name="key">The key to check.</param>
@@ -179,17 +170,6 @@ namespace StackExchange.Redis
         DateTime? KeyExpireTime(RedisKey key, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
-        /// Returns the logarithmic access frequency counter of the object stored at <paramref name="key"/>.
-        /// The command is only available when the <c>maxmemory-policy</c> configuration directive is set to
-        /// one of <see href="https://redis.io/docs/manual/eviction/#the-new-lfu-mode">the LFU policies</see>.
-        /// </summary>
-        /// <param name="key">The key to get a frequency count for.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The number of logarithmic access frequency counter, (<see langword="null"/> if the key does not exist).</returns>
-        /// <remarks><seealso href="https://redis.io/commands/object-freq"/></remarks>
-        long? KeyFrequency(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// Move key from the currently selected database (see SELECT) to the specified destination database.
         /// When key already exists in the destination database, or it does not exist in the source database, it does nothing.
         /// It is possible to use MOVE as a locking primitive because of this.
@@ -209,15 +189,6 @@ namespace StackExchange.Redis
         /// <returns><see langword="true"/> if the timeout was removed. <see langword="false"/> if key does not exist or does not have an associated timeout.</returns>
         /// <remarks><seealso href="https://redis.io/commands/persist"/></remarks>
         bool KeyPersist(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Returns the reference count of the object stored at <paramref name="key"/>.
-        /// </summary>
-        /// <param name="key">The key to get a reference count for.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The number of references (<see langword="Null"/> if the key does not exist).</returns>
-        /// <remarks><seealso href="https://redis.io/commands/object-refcount"/></remarks>
-        long? KeyRefCount(RedisKey key, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
         /// Renames <paramref name="key"/> to <paramref name="newKey"/>.

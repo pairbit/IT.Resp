@@ -30,9 +30,6 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="IDatabase.KeyDump(RedisKey, CommandFlags)"/>
         Task<byte[]?> KeyDumpAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="IDatabase.KeyEncoding(RedisKey, CommandFlags)"/>
-        Task<string?> KeyEncodingAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
-
         /// <inheritdoc cref="IDatabase.KeyExists(RedisKey, CommandFlags)"/>
         Task<bool> KeyExistsAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
 
@@ -56,17 +53,11 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="IDatabase.KeyExpireTime(RedisKey, CommandFlags)"/>
         Task<DateTime?> KeyExpireTimeAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="IDatabase.KeyFrequency(RedisKey, CommandFlags)"/>
-        Task<long?> KeyFrequencyAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
-
         /// <inheritdoc cref="IDatabase.KeyMove(RedisKey, int, CommandFlags)"/>
         Task<bool> KeyMoveAsync(RedisKey key, int database, CommandFlags flags = CommandFlags.None);
 
         /// <inheritdoc cref="IDatabase.KeyPersist(RedisKey, CommandFlags)"/>
         Task<bool> KeyPersistAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.KeyRefCount(RedisKey, CommandFlags)"/>
-        Task<long?> KeyRefCountAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
 
         /// <inheritdoc cref="IDatabase.KeyRename(RedisKey, RedisKey, When, CommandFlags)"/>
         Task<bool> KeyRenameAsync(RedisKey key, RedisKey newKey, When when = When.Always, CommandFlags flags = CommandFlags.None);
