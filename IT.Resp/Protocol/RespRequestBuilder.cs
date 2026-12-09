@@ -732,15 +732,6 @@ namespace StackExchange.Redis.Protocol
         /// user-defined one, so this wins outright - no
         /// <see cref="OverloadResolutionPriorityAttribute"/> needed.
         /// </para>
-        /// <para>
-        /// <b>Value, not key, is a deliberate choice and a silent one</b>, so it is worth being explicit:
-        /// a string written into a hole is sent as a plain argument, which means no key prefix, no slot for
-        /// routing, and nothing for the client-side cache to invalidate on. That is right because
-        /// <see cref="RedisKey"/> is a distinct type and code that has a key has a <see cref="RedisKey"/> -
-        /// the strings left over are arguments. If a key of yours is living in a <see cref="string"/>,
-        /// cast it: <c>$"{cmd}{(RedisKey)s}"</c>. This is the same rule as
-        /// <see cref="RedisKeyOrValue"/> on the ad-hoc path, arrived at from the other direction.
-        /// </para>
         /// </remarks>
         public void AppendFormatted(string? value) => AppendFormatted(value.AsRedisValue());
 

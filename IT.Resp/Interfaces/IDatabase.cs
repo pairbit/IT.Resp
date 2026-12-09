@@ -739,17 +739,6 @@ namespace StackExchange.Redis
         long Publish(RedisChannel channel, RedisValue message, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
-        /// Execute an arbitrary command against the server; this is primarily intended for executing modules,
-        /// but may also be used to provide access to new features that lack a direct API.
-        /// </summary>
-        /// <param name="command">The command to run.</param>
-        /// <param name="args">The arguments to pass for the command.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The raw, undecoded reply (dispose when done); check <see cref="RespResult.IsNull"/> for a RESP null.</returns>
-        /// <remarks>This API should be considered an advanced feature; inappropriate use can be harmful.</remarks>
-        RespResult ExecuteResp(string command, ReadOnlyMemory<RedisKeyOrValue> args, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// Sorts a list, set or sorted set (numerically or alphabetically, ascending by default).
         /// By default, the elements themselves are compared, but the values can also be used to perform external key-lookups using the <c>by</c> parameter.
         /// By default, the elements themselves are returned, but external key-lookups (one or many) can be performed instead by specifying
