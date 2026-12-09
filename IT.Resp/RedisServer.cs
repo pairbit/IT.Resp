@@ -142,7 +142,7 @@ namespace StackExchange.Redis
             {
                 try
                 {
-                    await new RespKeys(raw.WithDatabase(0)).DeleteAsync(tieBreaker, Housekeeping).ConfigureAwait(false);
+                    await DeleteAsync(raw.WithDatabase(0), tieBreaker, Housekeeping).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -162,6 +162,9 @@ namespace StackExchange.Redis
                 await broadcast.PublishAsync(RedisChannel.Literal(channel), RedisLiterals.Wildcard, Housekeeping).ConfigureAwait(false);
             }
         }
+
+        private static ValueTask<bool> DeleteAsync(RespContext context, RedisKey key, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
+            => context.SendAsync<bool>($"{RedisCommand.DEL}{key}", flags, cancellationToken: cancellationToken);
 
         public Task<EndPoint?> SentinelGetMasterAddressByNameAsync(string serviceName, CommandFlags flags = CommandFlags.None)
             => Context.Raw.SentinelPrimaryAddress(serviceName, flags).AsTask(asyncState, flags);
