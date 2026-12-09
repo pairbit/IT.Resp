@@ -103,14 +103,6 @@ namespace StackExchange.Redis
             => _inner.Keys.RandomAsync(flags).AsTask(AsyncState, flags);
 
         /// <inheritdoc/>
-        public RedisType KeyType(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Keys.TypeAsync(key, flags));
-
-        /// <inheritdoc/>
-        public Task<RedisType> KeyTypeAsync(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => _inner.Keys.TypeAsync(key, flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
         public bool KeyRename(RedisKey key, RedisKey newKey, When when = When.Always, CommandFlags flags = CommandFlags.None)
             => Wait(Blocking.Keys.RenameAsync(key, newKey, when, flags));
 

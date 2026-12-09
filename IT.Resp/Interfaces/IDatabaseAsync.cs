@@ -101,9 +101,6 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="IDatabase.KeyTouch(RedisKey[], CommandFlags)"/>
         Task<long> KeyTouchAsync(RedisKey[] keys, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="IDatabase.KeyType(RedisKey, CommandFlags)"/>
-        Task<RedisType> KeyTypeAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
-
         /// <inheritdoc cref="IDatabase.LockQuery(RedisKey, CommandFlags)"/>
         Task<RedisValue> LockQueryAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
 

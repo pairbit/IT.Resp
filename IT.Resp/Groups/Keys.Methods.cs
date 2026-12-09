@@ -304,15 +304,6 @@ public static partial class Keys
             $"{RedisCommand.RANDOMKEY}", flags.NeverCached(), cancellationToken: cancellationToken);
     }
 
-    /// <summary>TYPE.</summary>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="key">The key to inspect.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<RedisType> TypeAsync(this RespKeys keys, RedisKey key, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => keys.Context.SendAsync<RedisType>(
-            $"{RedisCommand.TYPE}{key}", flags, cancellationToken: cancellationToken);
-
     /// <summary>COPY.</summary>
     /// <param name="keys">The key command group.</param>
     /// <param name="source">The key to copy from.</param>

@@ -347,16 +347,6 @@ namespace StackExchange.Redis
         long KeyTouch(RedisKey[] keys, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
-        /// Returns the string representation of the type of the value stored at key.
-        /// The different types that can be returned are: string, list, set, zset and hash.
-        /// </summary>
-        /// <param name="key">The key to get the type of.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>Type of key, or none when key does not exist.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/type"/></remarks>
-        RedisType KeyType(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// Queries the token held against a lock.
         /// </summary>
         /// <param name="key">The key of the lock.</param>

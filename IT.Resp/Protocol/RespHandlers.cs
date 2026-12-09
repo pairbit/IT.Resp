@@ -517,7 +517,6 @@ namespace StackExchange.Redis.Protocol
             IRespHandler<ReadOnlyLease<long?>>,
             IRespHandler<RedisValue>,
             IRespHandler<RedisKey>,
-            IRespHandler<RedisType>,
             IRespHandler<TimeSpan?>,
             IRespHandler<DateTime?>,
             IRespHandler<RedisValue[]>,
@@ -639,24 +638,6 @@ namespace StackExchange.Redis.Protocol
             RedisKey IRespHandler<RedisKey>.Parse(ref RespReader reader)
             {
                 return reader.IsNull ? default : (RedisKey)reader.ReadString()!;
-            }
-
-            /// <remarks>
-            /// Parsed through the generated token table rather than <c>Enum.TryParse</c>, because the wire
-            /// spellings are not the member names: a sorted set is <c>zset</c>.
-            /// </remarks>
-            RedisType IRespHandler<RedisType>.Parse(ref RespReader reader)
-            {
-                // nil or empty is "no such key", as v3 read it - not a type we failed to recognise
-                if (reader.IsNull || (reader.IsScalar && reader.ScalarLength() == 0)) return RedisType.None;
-
-                RedisType result;
-                unsafe
-                {
-                    if (!reader.TryParseScalar(&RedisTypeMetadata.TryParse, out result)) result = RedisType.Unknown;
-                }
-
-                return result;
             }
 
             /// <remarks>
