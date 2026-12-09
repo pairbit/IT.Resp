@@ -50,7 +50,7 @@ public static partial class Diagnostics
             : diagnostics.Context.SendAsync<long>(
                 $"{RedisCommand.LATENCY}{RespLiterals.Reset}{eventNames}", flags, cancellationToken: cancellationToken);
 
-    /// <summary>LATENCY RESET, the <see cref="IServer"/> spelling: the caller's <see cref="string"/> names.</summary>
+    /// <summary>LATENCY RESET, the spelling: the caller's <see cref="string"/> names.</summary>
     /// <param name="diagnostics">The diagnostic command group.</param>
     /// <param name="eventNames">The events to forget; every event when null or empty.</param>
     /// <param name="flags">Command flags.</param>
@@ -170,7 +170,7 @@ public static partial class Diagnostics
     /// closes and there is no <c>+OK</c> to read. The caller of this still sees that as a connection
     /// fault - swallowing it here would hide a <c>SHUTDOWN</c> that was refused, which is the one outcome
     /// worth knowing about - so the decision stays with
-    /// <see cref="IServer.Shutdown(ShutdownMode, CommandFlags)"/>, which knows it asked.
+    /// , which knows it asked.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode"/> is not a known mode.</exception>
     internal static ValueTask ShutdownAsync(
@@ -202,7 +202,7 @@ public static partial class Diagnostics
     /// server that said something else entirely. <c>ScalarSays</c> is the shipped check, shared.
     /// </para>
     /// <para>
-    /// <b>The caller gets no value back</b>, matching <see cref="IServer.Save(SaveType, CommandFlags)"/>:
+    /// <b>The caller gets no value back</b>, matching :
     /// the only interesting outcome is "the server did not agree", and that arrives as an exception.
     /// </para>
     /// </remarks>

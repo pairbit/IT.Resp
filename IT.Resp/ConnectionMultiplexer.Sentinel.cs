@@ -778,7 +778,7 @@ public partial class ConnectionMultiplexer
     /// Asks every sentinel at once and takes the first answer, as the parallel query this replaces did - but through
     /// the asynchronous API: a request waiting on a slow or dead sentinel holds no thread-pool worker.
     /// </summary>
-    private Task<T?> QuerySentinelsAsync<T>(Func<IServer, Task<T?>> query) where T : class
+    private Task<T?> QuerySentinelsAsync<T>(Func<RedisServer, Task<T?>> query) where T : class
     {
         // sentinel-clients Step 1 tries the sentinels one by one; every route is asked at once instead, as the parallel
         // query did - the requests are asynchronous and hold no worker, so a dead route delays nothing.

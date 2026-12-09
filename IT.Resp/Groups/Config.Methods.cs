@@ -45,7 +45,7 @@ public static partial class Config
         => config.Context.SendAsync(
             $"{RedisCommand.CONFIG}{RespLiterals.Set}{setting}{value}", flags, cancellationToken: cancellationToken);
 
-    /// <summary>CONFIG GET, as the array <see cref="IServer"/> promises.</summary>
+    /// <summary>CONFIG GET, as the array promises.</summary>
     /// <param name="config">The configuration command group.</param>
     /// <param name="pattern">Which settings to read; every setting when omitted.</param>
     /// <param name="flags">Command flags.</param>
@@ -54,7 +54,7 @@ public static partial class Config
     /// <para>
     /// <b>Internal, because the array of string pairs is the OLD spelling</b> - the same reason
     /// <c>Hashes.GetAllArray</c> is internal. What the new surface should offer for <c>CONFIG GET</c> is
-    /// a separate question from getting <see cref="IServer"/> off the <c>Message</c> path, and answering
+    /// a separate question from getting off the <c>Message</c> path, and answering
     /// it by accident here would be a public shape chosen for a porting convenience.
     /// </para>
     /// <para>

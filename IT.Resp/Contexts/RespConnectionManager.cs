@@ -778,7 +778,7 @@ namespace StackExchange.Redis
         }
 
         /// <summary>
-        /// A context pinned to one server: the already-routed piece <see cref="IServer"/> wants.
+        /// A context pinned to one server: the already-routed piece wants.
         /// </summary>
         /// <param name="endpoint">The server to send to.</param>
         /// <remarks>

@@ -2,7 +2,7 @@
 
 namespace StackExchange.Redis
 {
-    internal sealed partial class RedisServer : RedisBase, IServer
+    internal sealed partial class RedisServer : RedisBase, IRespServerTarget
     {
         /// <inheritdoc/>
         public RespServerContext Context => new(GetContext());
@@ -242,7 +242,7 @@ namespace StackExchange.Redis
             await multiplexer.MakePrimaryAsync(server, options, log).ForAwait();
         }
 
-        /// <summary>ROLE, per <see cref="IServer.Role(CommandFlags)"/>.</summary>
+        /// <summary>ROLE, per .</summary>
         /// <param name="flags">Command flags.</param>
         /// <remarks>
         /// <b>The null-suppression preserves v3 behaviour rather than hiding a change.</b> The

@@ -4,31 +4,6 @@ using System.Threading.Tasks;
 
 namespace StackExchange.Redis;
 
-public partial interface IServer
-{
-    /// <summary>
-    /// Obtains the slot-to-node mapping reported by <c>CLUSTER SLOTS</c>.
-    /// </summary>
-    /// <param name="flags">The command flags to use.</param>
-    /// <remarks>
-    /// This is a different view of the topology to <see cref="ClusterNodes(CommandFlags)"/>, not merely a
-    /// different encoding of it: the naming form used for each node is chosen by the node answering the
-    /// command, so two servers can describe the same cluster differently. See <see cref="ClusterSlotNode"/>.
-    /// </remarks>
-    ClusterSlotsResult? ClusterSlots(CommandFlags flags = CommandFlags.None);
-
-    /// <summary>
-    /// Obtains the slot-to-node mapping reported by <c>CLUSTER SLOTS</c>.
-    /// </summary>
-    /// <param name="flags">The command flags to use.</param>
-    /// <remarks>
-    /// This is a different view of the topology to <see cref="ClusterNodesAsync(CommandFlags)"/>, not merely
-    /// a different encoding of it: the naming form used for each node is chosen by the node answering the
-    /// command, so two servers can describe the same cluster differently. See <see cref="ClusterSlotNode"/>.
-    /// </remarks>
-    Task<ClusterSlotsResult?> ClusterSlotsAsync(CommandFlags flags = CommandFlags.None);
-}
-
 /// <summary>
 /// The slot-to-node mapping reported by <c>CLUSTER SLOTS</c>, as described by the server that answered.
 /// </summary>

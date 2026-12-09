@@ -8,7 +8,7 @@ public partial class ConnectionMultiplexer
     /// <summary>
     /// Re-issues <c>AUTH</c> with the currently configured credentials (<see cref="ConfigurationOptions.User"/> and
     /// <see cref="ConfigurationOptions.Password"/>) on every connected server, including dedicated subscription
-    /// connections - which are not reachable via <see cref="IServer"/> commands, since those always target the
+    /// connections - which are not reachable via commands, since those always target the
     /// interactive connection.
     /// </summary>
     /// <remarks>

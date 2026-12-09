@@ -6,48 +6,6 @@ using RESPite;
 
 namespace StackExchange.Redis;
 
-public partial interface IServer
-{
-    /// <summary>
-    /// Obtains per-slot usage statistics from <c>CLUSTER SLOT-STATS SLOTSRANGE</c>, for the slots in an
-    /// inclusive range that are assigned to the answering node's shard, in ascending slot order.
-    /// </summary>
-    /// <param name="startSlot">The first slot of the range (inclusive).</param>
-    /// <param name="endSlot">The last slot of the range (inclusive); must not be less than <paramref name="startSlot"/>.</param>
-    /// <param name="flags">The command flags to use.</param>
-    /// <remarks>
-    /// Cluster-only: a non-cluster server answers with an error. Each node reports only the slots its own
-    /// shard serves, so slots in the range owned elsewhere are simply absent - ask each node to see the whole
-    /// cluster. <c>key-count</c> is always collected; the other metrics appear only when enabled via the
-    /// <c>cluster-slot-stats-enabled</c> server configuration - see <see cref="ClusterSlotStatsEntry"/>.
-    /// </remarks>
-    [Experimental(Experiments.ClusterSlotStats, UrlFormat = Experiments.UrlFormat)]
-    ClusterSlotStatsResult? ClusterSlotStatsBySlotRange(int startSlot, int endSlot, CommandFlags flags = CommandFlags.None);
-
-    /// <inheritdoc cref="ClusterSlotStatsBySlotRange(int, int, CommandFlags)"/>
-    [Experimental(Experiments.ClusterSlotStats, UrlFormat = Experiments.UrlFormat)]
-    Task<ClusterSlotStatsResult?> ClusterSlotStatsBySlotRangeAsync(int startSlot, int endSlot, CommandFlags flags = CommandFlags.None);
-
-    /// <summary>
-    /// Obtains per-slot usage statistics from <c>CLUSTER SLOT-STATS ORDERBY</c>: the answering node's shard's
-    /// slots, sorted by a metric (ties broken by ascending slot number).
-    /// </summary>
-    /// <param name="metric">The metric to sort by. Sorting by a metric whose collection is not enabled on the
-    /// server (via <c>cluster-slot-stats-enabled</c>) is refused by the server; <see cref="ClusterSlotStatsMetric.KeyCount"/>
-    /// is always available.</param>
-    /// <param name="limit">The maximum number of slots to report; zero (the default) reports them all.</param>
-    /// <param name="order">The sort direction; the server (and this) defaults to <see cref="Order.Descending"/>,
-    /// which puts the busiest slots first.</param>
-    /// <param name="flags">The command flags to use.</param>
-    /// <remarks><inheritdoc cref="ClusterSlotStatsBySlotRange(int, int, CommandFlags)" path="/remarks"/></remarks>
-    [Experimental(Experiments.ClusterSlotStats, UrlFormat = Experiments.UrlFormat)]
-    ClusterSlotStatsResult? ClusterSlotStatsOrderBy(ClusterSlotStatsMetric metric, long limit = 0, Order order = Order.Descending, CommandFlags flags = CommandFlags.None);
-
-    /// <inheritdoc cref="ClusterSlotStatsOrderBy(ClusterSlotStatsMetric, long, Order, CommandFlags)"/>
-    [Experimental(Experiments.ClusterSlotStats, UrlFormat = Experiments.UrlFormat)]
-    Task<ClusterSlotStatsResult?> ClusterSlotStatsOrderByAsync(ClusterSlotStatsMetric metric, long limit = 0, Order order = Order.Descending, CommandFlags flags = CommandFlags.None);
-}
-
 /// <summary>
 /// A metric tracked per slot by <c>CLUSTER SLOT-STATS</c>.
 /// </summary>
