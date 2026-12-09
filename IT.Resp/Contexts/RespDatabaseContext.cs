@@ -78,9 +78,6 @@ namespace StackExchange.Redis
         /// <param name="services">The service (or services) to add.</param>
         public RespDatabaseContext WithServices(object? services) => new(Raw.WithServices(services));
 
-        /// <summary>A copy of this context with client-side caching disabled.</summary>
-        public RespDatabaseContext WithoutCache() => new(Raw.WithoutCache());
-
         /// <inheritdoc cref="RespContext.Blocking"/>
         public RespDatabaseContext Blocking() => new(Raw.Blocking());
 

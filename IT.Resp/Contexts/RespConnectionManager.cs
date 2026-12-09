@@ -194,7 +194,6 @@ namespace StackExchange.Redis
                     database: database,
                     serverType: _multiplexer.ServerSelectionStrategy.ServerType)
                 .WithTopology(_topology)
-                .WithCache(_multiplexer.ClientCache)
                 .AppendChannelPrefix(_multiplexer.RawConfig.ChannelPrefix)
                 .WithServices(_features)
                 .WithExecutor(database == _router.Database ? _router : Rebind(database)));
@@ -1166,7 +1165,6 @@ namespace StackExchange.Redis
                     config.TryHello(out _),
                     _topology,
                     endpoint,
-                    subscription ? null : _multiplexer.ClientCache,
                     _multiplexer.GetFullLibraryName(),
                     ServerEndPoint.ClientInfoSanitize(Utils.GetLibVersion()),
                     refusal.Record,

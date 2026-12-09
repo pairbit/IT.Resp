@@ -64,7 +64,6 @@ namespace StackExchange.Redis
             // test rather than an `is T` the JIT turns into a cast check. Resolving once, here, turns all
             // of that into field reads; the chain remains for the niche lookups that are not worth a field.
             Database = executor?.Database ?? database;
-            _cache = TryGetService<RespClientCache>(out var cache) ? cache : null;
             ChannelPrefix = TryGetService<ChannelPrefixService>(out var prefix) ? prefix.Channel : default;
             CachePolicy = TryGetService<CachePolicy>(out var policy) ? policy : null;
             IsBlocking = TryGetService<BlockingService>(out _);
@@ -280,42 +279,6 @@ namespace StackExchange.Redis
             return false;
         }
 
-        /// <summary>The client-side cache attached to this context, or <c>null</c> for none.</summary>
-        /// <remarks>
-        /// <para>
-        /// Resolved through <see cref="TryGetService{T}"/> once, in the constructor; the send path
-        /// consults it on every command, so it must not be a service walk.
-        /// </para>
-        /// <para>
-        /// <b>Except for a connection group, where it cannot be fixed.</b> A cached reply is only sound
-        /// while the connection that produced it is still the one being asked and its <c>CLIENT
-        /// TRACKING</c> registration is still live - so a group, whose active member changes underneath a
-        /// memoised context, has to resolve the cache per command or serve one member's values from
-        /// another. The delegate is null for everything else, which costs one predictable branch.
-        /// </para>
-        /// </remarks>
-        internal RespClientCache? Cache => _cacheResolver is null ? _cache : _cacheResolver();
-
-        private readonly RespClientCache? _cache;
-
-        private Func<RespClientCache?>? _cacheResolver;
-
-        /// <summary>The same context, resolving its cache per command rather than holding one.</summary>
-        /// <param name="resolver">Supplies the cache in force right now, or null for none.</param>
-        /// <remarks>
-        /// For a connection group, and deliberately awkward to reach: attaching a cache that outlives the
-        /// connection it belongs to is exactly the unsound thing <see cref="WithoutCache"/> exists to
-        /// prevent, and this is the one shape where the indirection is the safe option rather than the
-        /// dangerous one.
-        /// </remarks>
-        internal RespContext WithCacheResolver(Func<RespClientCache?> resolver)
-        {
-            var copy = new RespContext(CommandMap, _keyPrefix, default, Database, _serverType, Executor, _services);
-            copy.Topology = Topology;
-            copy._cacheResolver = resolver;
-            return copy;
-        }
-
         private readonly CommandMap? _commandMap;
 
         /// <summary>
@@ -430,7 +393,6 @@ namespace StackExchange.Redis
         private RespContext WithSameTopology(RespContext source)
         {
             Topology = source.Topology;
-            _cacheResolver = source._cacheResolver;
             return this;
         }
 
@@ -567,28 +529,6 @@ namespace StackExchange.Redis
         /// <summary>A copy of this context where <paramref name="serviceType"/> reads as absent.</summary>
         private RespContext WithoutService(Type serviceType)
             => _services is null ? this : WithServices(new ServiceVeto(serviceType));
-
-        /// <summary>A copy of this context that consults <paramref name="cache"/>.</summary>
-        /// <param name="cache">The cache to consult, or <c>null</c> for none.</param>
-        /// <remarks>Sugar over <see cref="WithServices"/>; "a context with a cache" is just a context whose
-        /// services include one.</remarks>
-        internal RespContext WithCache(RespClientCache? cache)
-            => cache is null ? WithoutService(typeof(RespClientCache)) : WithServices(cache);
-
-        /// <summary>A copy of this context that does not consult the client-side cache.</summary>
-        /// <remarks>
-        /// <para>
-        /// The opt-out, and the only direction a caller needs: attaching a cache is the multiplexer's job,
-        /// because a cache is only sound while the connection it belongs to has negotiated
-        /// <c>CLIENT TRACKING</c> for it. One that a caller minted and attached by hand would fill, expire
-        /// on its own lifetime, and never be invalidated - silently, and for as long as the entries live.
-        /// </para>
-        /// <para>
-        /// Shadows the cache for this context rather than emptying the service slot, so anything else
-        /// attached alongside it survives. See <see cref="WithServices"/>.
-        /// </para>
-        /// </remarks>
-        internal RespContext WithoutCache() => WithoutService(typeof(RespClientCache));
 
         /// <summary>
         /// Run an arbitrary command and return the raw reply - the escape hatch, for commands this library

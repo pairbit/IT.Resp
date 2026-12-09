@@ -105,9 +105,6 @@ namespace StackExchange.Redis
                     return RespOutOfBandResult.MatchToCommand;
 
                 case PushKind.Invalidate:
-                    // not pub/sub either: the second element is an array of keys, or a null meaning "all of
-                    // them" - so it is dispatched before anything tries to read a channel name
-                    ApplyInvalidation(multiplexer.ClientCache, ref reader);
                     return RespOutOfBandResult.Handled;
 
                 default:
@@ -178,42 +175,6 @@ namespace StackExchange.Redis
                     }
 
                     break;
-            }
-        }
-
-        /// <summary>
-        /// Apply a <c>CLIENT TRACKING</c> invalidation to the client-side cache, if there is one.
-        /// </summary>
-        /// <param name="cache">The cache to apply it to; nothing to do if there is none.</param>
-        /// <param name="reader">Positioned on the <c>invalidate</c> token; the payload follows.</param>
-        /// <remarks>
-        /// A null payload means a flush - <c>FLUSHALL</c>/<c>FLUSHDB</c>, and also the moment tracking is
-        /// turned off - and is the one invalidation that cannot be filtered by prefix, so it is never safe
-        /// to ignore. Otherwise it is an array, because one write can name several keys: <c>MSET a b c</c>
-        /// arrives as a single push. Anything unreadable over-flushes rather than quietly keeping entries
-        /// the server has just said are wrong.
-        /// </remarks>
-        internal static void ApplyInvalidation(RespClientCache? cache, ref RespReader reader)
-        {
-            if (cache is null || !reader.SafeTryMoveNext()) return;
-
-            if (reader.IsNull || !reader.IsAggregate || reader.IsStreaming)
-            {
-                cache.OnFlush();
-                return;
-            }
-
-            var count = reader.AggregateLength();
-            for (var i = 0; i < count; i++)
-            {
-                if (!reader.SafeTryMoveNext() || !reader.TryGetSpan(out var key))
-                {
-                    // a key we cannot see is a key we cannot evict, and we already know it changed
-                    cache.OnFlush();
-                    return;
-                }
-
-                cache.OnInvalidate(key); // allocation-free: the key never leaves this span
             }
         }
 

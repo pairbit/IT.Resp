@@ -172,7 +172,6 @@ namespace StackExchange.Redis
             bool helloAvailable = true,
             RespTopology? topology = null,
             EndPoint? endpoint = null,
-            Caching.RespClientCache? clientCache = null,
             string? libraryName = null,
             string? libraryVersion = null,
             Action<Exception>? onAuthSuspect = null,
@@ -194,7 +193,6 @@ namespace StackExchange.Redis
                     helloAvailable,
                     topology,
                     endpoint,
-                    clientCache,
                     libraryName,
                     libraryVersion,
                     onAuthSuspect,
@@ -231,7 +229,6 @@ namespace StackExchange.Redis
             bool helloAvailable,
             RespTopology? topology,
             EndPoint? endpoint,
-            Caching.RespClientCache? clientCache,
             string? libraryName,
             string? libraryVersion,
             Action<Exception>? onAuthSuspect,
@@ -644,14 +641,6 @@ namespace StackExchange.Redis
                 {
                     // CLIENT ID arrived in 5.0; older or restricted servers simply have no id to give
                 }
-            }
-
-            // None negotiates nothing, and KeyspaceNotifications subscribes instead (see
-            // ConnectionMultiplexer.SubscribeCacheInvalidationAsync); neither needs RESP3
-            // ...and the mode actually in force, not the one configured: Default may already have fallen back
-            if (clientCache is { UsesClientTracking: true })
-            {
-                await EnableClientTrackingAsync(context, clientCache, protocol, server).ConfigureAwait(false);
             }
 
             if (database > 0)
@@ -1371,126 +1360,6 @@ namespace StackExchange.Redis
                 {
                     // declined; see the remarks - a nameless connection still works
                 }
-            }
-        }
-
-        /// <summary>Ask the server to tell this connection when the keys it reads change.</summary>
-        /// <param name="context">The connection being brought up.</param>
-        /// <param name="cache">The cache the invalidations are for.</param>
-        /// <param name="protocol">What the handshake settled on; tracking needs RESP3.</param>
-        /// <param name="server">The modelled server, for logging and for reaching the multiplexer on a fallback.</param>
-        /// <remarks>
-        /// <para>
-        /// <b>It has to be THIS connection, which is the whole reason this exists here.</b> Invalidations
-        /// arrive as out-of-band pushes on the connection that asked for them, and in tracking mode the
-        /// server registers what <i>that connection</i> read. Negotiating tracking on the v3 core's
-        /// socket while the reads happened on this one gave a cache that was filled and never invalidated:
-        /// broadcast mode survived it, because the server pushes regardless of who read, and tracking did
-        /// not - `RespInProcTrackingTests.TrackingModeAsksForNoBroadcastAndStillInvalidates` is the
-        /// difference made visible.
-        /// </para>
-        /// <para>
-        /// <b>A mode named explicitly refuses loudly rather than degrading</b>, as
-        /// <c>ServerEndPoint.EnableClientTrackingAsync</c> does: a cache that is filled but never invalidated is
-        /// silently, durably wrong, so a connection that cannot establish tracking fails instead of serving stale
-        /// data.
-        /// </para>
-        /// <para>
-        /// <b><see cref="Caching.CacheTrackingMode.Default"/> falls back instead</b>, to
-        /// <see cref="Caching.CacheTrackingMode.KeyspaceNotifications"/>: "the library's choice" can be made again,
-        /// and a cache that connects is what someone who never chose a mode expects. Without RESP3, or when the
-        /// server answers <c>CLIENT TRACKING</c> with any error - an old server, a proxy, an ACL - the whole cache
-        /// switches, for good (see <see cref="Caching.RespClientCache.TryFallBackToKeyspaceNotifications"/>). A
-        /// connection failure is not a refusal, and still fails the connection.
-        /// </para>
-        /// </remarks>
-        private static async Task EnableClientTrackingAsync(
-            RespDatabaseContext context, Caching.RespClientCache cache, RedisProtocol protocol, ServerEndPoint? server)
-        {
-            if (protocol != RedisProtocol.Resp3 && cache.CanFallBack)
-            {
-                await FallBackAsync(context, cache, server, "the connection is not RESP3").ConfigureAwait(false);
-                return;
-            }
-
-            if (protocol != RedisProtocol.Resp3)
-            {
-                const string Message =
-                    "Client-side caching requires RESP3: invalidation arrives as an out-of-band push, which"
-                    + " RESP2 cannot deliver on this connection. Set Protocol = RedisProtocol.Resp3, or clear"
-                    + " ConfigurationOptions.ClientCache.";
-                throw new RedisConnectionException(ConnectionFailureType.ProtocolFailure, CommandFlags.CommandRetryNever, Message);
-            }
-
-            try
-            {
-                await SendClientTrackingAsync(context, cache).ConfigureAwait(false);
-            }
-            catch (RedisServerException ex) when (cache.CanFallBack)
-            {
-                await FallBackAsync(context, cache, server, ex.Message).ConfigureAwait(false);
-            }
-        }
-
-        /// <summary>Switch the cache to keyspace notifications, and say so.</summary>
-        /// <remarks>
-        /// <para>
-        /// Only the connection that makes the switch subscribes and logs; every later handshake sees a cache that no
-        /// longer uses tracking and skips all of this. The subscription is started, not awaited: it is made on
-        /// another connection, which may be waiting for this one, and the flush the switch performs covers the gap.
-        /// </para>
-        /// <para>
-        /// <b>A diagnostic, never a refusal.</b> Keyspace notifications are off by default, and with them off this
-        /// mode is retired by lifetime alone; when <c>CONFIG GET</c> is permitted it can say so, and that is worth a
-        /// warning. When it is not - plenty of managed services restrict it - there is nothing to say.
-        /// </para>
-        /// </remarks>
-        private static async Task FallBackAsync(
-            RespDatabaseContext context, Caching.RespClientCache cache, ServerEndPoint? server, string reason)
-        {
-            if (!cache.TryFallBackToKeyspaceNotifications()) return;
-
-            var multiplexer = server?.Multiplexer;
-            multiplexer?.Logger?.LogWarningCacheFellBack(new(server!), reason);
-            multiplexer?.SubscribeCacheInvalidationAsync().ObserveErrors();
-
-            if (multiplexer?.Logger is { } log && context.Raw.CommandMap.IsAvailable(RedisCommand.CONFIG))
-            {
-                var events = await ReadSettingAsync(context, "notify-keyspace-events").ConfigureAwait(false);
-                if (events is not null && !Caching.CacheOptions.KeyspaceEventsInvalidate(events))
-                {
-                    log.LogWarningCacheKeyspaceEventsDisabled(new(server!), events);
-                }
-            }
-        }
-
-        /// <summary>The <c>CLIENT TRACKING</c> command for the mode in force.</summary>
-        private static async Task SendClientTrackingAsync(RespDatabaseContext context, Caching.RespClientCache cache)
-        {
-            var options = cache.Options;
-            var mode = cache.EffectiveTrackingMode;
-            var command = RedisCommand.CLIENT;
-
-            // CLIENT TRACKING ON [BCAST] [PREFIX p]...
-            if (mode == Caching.CacheTrackingMode.Broadcast)
-            {
-                // the prefixes are the snapshot the cache matches on: the same bytes go to the server
-                await context.SendAsync(
-                    $"{command}{RespLiterals.Tracking}{RespLiterals.On}{RespLiterals.Bcast}{new TrackingPrefixesOperand(options.PrefixBytes)}")
-                    .ConfigureAwait(false);
-            }
-            else
-            {
-                // OPTOUT for Tracking: measured identical to plain ON against Redis 8.9 (design notes 6.13),
-                // and it is what makes CLIENT CACHING NO - the wire half of CommandFlags.CacheOptOut - legal on
-                // this connection. OPTIN for TrackingOptIn and TrackingByPrefix: nothing is tracked unless a
-                // read is written behind CLIENT CACHING YES, which is what CommandFlags.CacheOptIn does - and
-                // what TrackingByPrefix does for an unflagged read inside its prefixes. The prefixes themselves
-                // stay client-side there: PREFIX is refused without BCAST.
-                var refinement = mode is Caching.CacheTrackingMode.TrackingOptIn or Caching.CacheTrackingMode.TrackingByPrefix
-                    ? RespLiterals.OptIn
-                    : RespLiterals.OptOut;
-                await context.SendAsync($"{command}{RespLiterals.Tracking}{RespLiterals.On}{refinement}").ConfigureAwait(false);
             }
         }
 

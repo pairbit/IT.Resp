@@ -61,16 +61,6 @@ namespace StackExchange.Redis
         internal ConfigurationOptions RawConfig { get; }
 
         /// <summary>
-        /// The client-side cache for this connection, if <see cref="ConfigurationOptions.ClientCache"/>
-        /// asked for one; <see langword="null"/> otherwise.
-        /// </summary>
-        /// <remarks>
-        /// Created with the multiplexer and never replaced, so a reader can take it without a lock. It is
-        /// emptied rather than rebuilt when a connection is lost - see <see cref="OnConnectionFailed"/>.
-        /// </remarks>
-        internal RespClientCache? ClientCache { get; }
-
-        /// <summary>
         /// When this multiplexer is a member of a connection group, the group resolves the effective
         /// circuit-breaker (member override, else this member's own configuration, else the group default)
         /// and supplies it here. This deliberately does *not* write back into <see cref="RawConfig"/>: callers
@@ -197,20 +187,6 @@ namespace StackExchange.Redis
             }
 
             ServerSelectionStrategy = new ServerSelectionStrategy(this);
-
-            // one cache per multiplexer, not per database or per context: the invalidations that keep it
-            // honest arrive on a connection, and a connection belongs to the multiplexer. A cache per
-            // database would have to be found from here anyway when a push lands, and a cache per context
-            // would be handed the pushes of a connection it does not own.
-            //
-            // A group member's cache comes from the group (MultiGroupOptions.ClientCache), passed alongside the
-            // configuration rather than written into it, as the group's circuit breaker is; a member's own
-            // ConfigurationOptions.ClientCache is refused by the group. Never for a sentinel connection: it holds
-            // no data to cache, and CLIENT TRACKING is not something to negotiate with a sentinel.
-            if (!_isSentinel && (groupClientCache ?? RawConfig.ClientCache) is { Enabled: true } cacheOptions)
-            {
-                ClientCache = new RespClientCache(cacheOptions, commandMap: map);
-            }
 
             var configChannel = configuration.ConfigurationChannel;
             if (!string.IsNullOrWhiteSpace(configChannel))
@@ -704,7 +680,6 @@ namespace StackExchange.Redis
                 Interlocked.Increment(ref muxer._connectCompletedCount);
 
                 await muxer.ConnectEndpointsAsync().ForAwait();
-                await muxer.SubscribeCacheInvalidationAsync().ForAwait();
 
                 if (muxer.ServerSelectionStrategy.ServerType == ServerType.Sentinel)
                 {
@@ -834,7 +809,6 @@ namespace StackExchange.Redis
                 Interlocked.Increment(ref muxer._connectCompletedCount);
 
                 muxer.ConnectEndpointsAsync().Wait(muxer.SyncConnectTimeout(true));
-                muxer.SubscribeCacheInvalidationAsync().Wait(muxer.SyncConnectTimeout(true));
 
                 if (muxer.ServerSelectionStrategy.ServerType == ServerType.Sentinel)
                 {
@@ -1411,10 +1385,6 @@ namespace StackExchange.Redis
                 Interlocked.Exchange(ref lastHeartbeatTicks, now);
                 Interlocked.Exchange(ref lastGlobalHeartbeatTicks, now);
                 Trace("heartbeat");
-
-                // dead cache entries hold their memory until something comes back for them; nothing does,
-                // for a key that is never read again. The cache decides whether it is actually due.
-                ClientCache?.SweepIfDue();
 
                 CheckTopologyRefreshDue(now);
                 if (_isSentinel)

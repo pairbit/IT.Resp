@@ -51,31 +51,6 @@ namespace StackExchange.Redis
         }
 
         /// <summary>
-        /// The client-side cache of this connection, or <see langword="null"/> if
-        /// <see cref="ConfigurationOptions.ClientCache"/> did not ask for one.
-        /// </summary>
-        /// <param name="multiplexer">The connection.</param>
-        /// <remarks>
-        /// <para>
-        /// Resolved through the default database's context - the same route as
-        /// <see cref="GetDatabaseContext"/>, for the same reasons - so on a connection group it is the active
-        /// member's cache. That is the right one to hold: an invalidation through it reaches every member, as a
-        /// write from this process does, and its counters are the member currently answering reads.
-        /// </para>
-        /// <para>
-        /// On a plain connection, the same instance every time, for the life of the connection. On a group it is
-        /// the active member's cache <i>at the time of the call</i>: a view held across a failover still names
-        /// the member that was active when it was obtained - its invalidations still reach every member, but its
-        /// counters describe that member, not the one now answering reads. There is nothing to dispose.
-        /// </para>
-        /// </remarks>
-        public static ClientCache? GetClientCache(this IConnectionMultiplexer multiplexer)
-        {
-            if (multiplexer is null) throw new ArgumentNullException(nameof(multiplexer));
-            return multiplexer.GetDatabase().Context.Raw.Cache?.View;
-        }
-
-        /// <summary>
         /// The context for one server on this connection: the entry point to the server-scoped groups.
         /// </summary>
         /// <param name="multiplexer">The connection.</param>

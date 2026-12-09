@@ -599,29 +599,6 @@ namespace StackExchange.Redis
             return category == 0 || category > CommandFlags.CommandRetryReadOnly;
         }
 
-        /// <summary>
-        /// Tell the cache about a write of ours <b>before it goes out</b>, so a read cannot slip between the
-        /// send and the server's echo of it.
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// Server-assisted invalidation cannot do this job. Measured against a real server, a write's own
-        /// invalidation arrives <i>after</i> its reply - and after the replies of anything pipelined behind
-        /// it - so <c>SET k v</c> followed by <c>GET k</c> returns the read before the notice about the
-        /// write. Without this, that read is answered from a stale entry and corrected afterwards, which is
-        /// the one kind of staleness this design refuses: handing a caller back the value they just
-        /// replaced. See design notes 6.13.
-        /// </para>
-        /// <para>
-        /// Outside the "may I cache this?" gate, because a write is exactly what that gate excludes - which
-        /// is why nothing called <c>OnLocalWrite</c> until now.
-        /// </para>
-        /// </remarks>
-        private static void NoteLocalWrite(RespClientCache? cache, in RespRequestFrame request, CommandFlags flags)
-        {
-            if (cache is not null && Mutates(flags)) cache.OnLocalWrite(request.AsLookupKey());
-        }
-
         /// <summary>Position a reader on the reply's first element and hand it to the handler.</summary>
         /// <typeparam name="TResult">What parsing the reply produces.</typeparam>
         /// <param name="handler">Turns the reply into a result.</param>
@@ -807,65 +784,10 @@ namespace StackExchange.Redis
             DemandCacheFlags(flags, ref request);
 
             var executor = context.Executor ?? ThrowNoExecutor(ref request);
-            var cache = context.Cache;
-            NoteLocalWrite(cache, in request, flags);
-            flags = WithPolicyOptIn(flags, cache, context.CachePolicy);
-
-            // CacheOptOut suppresses the PROBE as well as the store: opting out must mean the caller does
-            // not get a cached answer either, not merely that this reply is not kept
-            if (cache is not null && UsesCache(executor, cache, flags))
-            {
-                if (TryServeFromCache(executor, ref request, handler, cache, context.CachePolicy, flags, out var cached)) return cached;
-
-                // NOTE: no in-flight wait here. Coalescing means waiting on someone else's Task, and doing
-                // that from a synchronous caller is the sync-over-async problem this design avoids
-                // elsewhere; sync callers therefore still send their own copy, exactly as before. Sync is
-                // deprioritised (see RedisDatabase), so this is a deliberate gap rather than an
-                // oversight - it closes when the executor gains a synchronous wait.
-                // CacheNoLocalStore begins no fill: a reply the caller told us not to keep has no store,
-                // no removal enrollment, and no single-flight leadership to offer anyone.
-                if ((flags & CommandFlags.CacheNoLocalStore) == 0
-                    && cache.TryBeginFill(ref request, executor.Database, flags, context.CachePolicy, out var fill))
-                {
-                    RespPayload filled;
-                    try
-                    {
-                        // generations captured above, BEFORE this send
-                        filled = executor.Send(fill.Key);
-                    }
-                    catch
-                    {
-                        fill.Abandon(); // release any waiters, and the key
-                        throw;
-                    }
-
-                    try
-                    {
-                        if (filled is null)
-                        {
-                            // no reply is coming, so nothing can fill this. Fire-and-forget used to arrive
-                            // here; it is now refused by the flags before a fill is ever begun, because a
-                            // cache HIT on one would have returned a value where the contract says default.
-                            // Kept for an executor that answers null for some other reason of its own.
-                            fill.Abandon(); // release any waiters, and the key
-                            return default!;
-                        }
-
-                        cache.TryComplete(fill, filled, context.CachePolicy);
-                        return Parse(handler, filled);
-                    }
-                    finally
-                    {
-                        filled?.Release();
-                    }
-                }
-
-                // not cacheable, which is precisely the uncached case - fall through to it
-            }
 
             // the executor may need the bytes past this call, so hand it something it can retain - with
             // CLIENT CACHING NO ahead of it where the caller opted this read out of a tracking server
-            var owned = request.Detach(flags, UncachedPrefix(executor, cache, flags));
+            var owned = request.Detach(flags, null);
             try
             {
                 var response = executor.Send(owned);
@@ -925,45 +847,11 @@ namespace StackExchange.Redis
             DemandCacheFlags(flags, ref request);
 
             var executor = context.Executor ?? ThrowNoExecutor(ref request);
-            var cache = context.Cache;
-            NoteLocalWrite(cache, in request, flags);
-            flags = WithPolicyOptIn(flags, cache, context.CachePolicy);
-
-            if (cache is not null && UsesCache(executor, cache, flags))
-            {
-                if (TryServeFromCache(executor, ref request, handler, cache, context.CachePolicy, flags, out var cached))
-                {
-                    return new ValueTask<TResult>(cached);
-                }
-
-                // somebody is already fetching exactly this - wait for them instead of sending a second
-                // copy. See design notes 6.15; this is the whole of the stampede fix at the call site.
-                // Not under CacheNoLocalServe: the in-flight reply answers a question asked before this
-                // one, and the wait resolves by re-probing the cache - both are what that flag declines.
-                if ((flags & CommandFlags.CacheNoLocalServe) == 0
-                    && cache.TryAwaitInFlight(request.AsHashedLookupKey(), executor.Database, out var pending))
-                {
-                    return AwaitShared(executor, request.Detach(flags), pending, handler, cache, context.CachePolicy, cancellationToken);
-                }
-
-                // CacheNoLocalStore begins no fill: a reply the caller told us not to keep has no store,
-                // no removal enrollment, and no single-flight leadership to offer anyone.
-                if ((flags & CommandFlags.CacheNoLocalStore) == 0
-                    && cache.TryBeginFill(ref request, executor.Database, flags, context.CachePolicy, out var fill))
-                {
-                    return AwaitFill(executor, fill, handler, cache, context.CachePolicy, cancellationToken);
-                }
-            }
-
-            // An executor that copies the bytes during the call is handed a view of the frame, and the frame's
-            // array goes back to the pool here, on the thread that rented it: no lease, and nothing of the
-            // caller's kept for the round trip. Everything else gets the lease, as before.
-            var prefix = UncachedPrefix(executor, cache, flags);
             if (executor.CopiesRequestOnSend && typeof(TResult) != typeof(RespPayload))
             {
                 try
                 {
-                    return executor.SendTypedAsync(request.AsLookupKey(flags, prefix), handler, cancellationToken);
+                    return executor.SendTypedAsync(request.AsLookupKey(flags, null), handler, cancellationToken);
                 }
                 finally
                 {
@@ -971,21 +859,8 @@ namespace StackExchange.Redis
                 }
             }
 
-            return executor.SendTypedAsync(request.Detach(flags, prefix), handler, cancellationToken);
+            return executor.SendTypedAsync(request.Detach(flags, null), handler, cancellationToken);
         }
-
-        /// <summary>
-        /// The frame to write ahead of a request that is going to the server <b>uncached</b>, or null.
-        /// </summary>
-        /// <remarks>
-        /// <c>CLIENT CACHING NO</c>, when the caller opted a read out under a tracking server - see
-        /// <see cref="RespClientCache.OptOutPrefix"/>. Never inside a transaction: the frame would be queued
-        /// behind <c>MULTI</c> and add a slot to <c>EXEC</c>'s array, which is the same reason
-        /// <c>SELECT</c> is not injected there; the transaction's own <c>MULTI</c> carries the opt-out for
-        /// the whole run instead (<see cref="RespClientCache.TransactionPrefix"/>).
-        /// </remarks>
-        private static byte[]? UncachedPrefix(RespExecutorBase executor, RespClientCache? cache, CommandFlags flags)
-            => cache is not null && !executor.Transactional ? cache.OptOutPrefix(flags) : null;
 
         /// <summary>
         /// Refuse the reserved encoding of the client-cache field: both bits set.
@@ -1092,7 +967,7 @@ namespace StackExchange.Redis
             // the direct path, as the typed one takes for an uncached send: the operation is the awaitable, so
             // no adapter boxes per command. Only without a cache - a cached send has its own machinery - and
             // only where the executor copies the request during the call, so the frame may be lent.
-            if (context.Cache is null && context.Executor is { CopiesRequestOnSend: true } executor)
+            if (context.Executor is { CopiesRequestOnSend: true } executor)
             {
                 flags = flags.WithDefaultCategory(frame.Command);
                 try
@@ -1177,50 +1052,6 @@ namespace StackExchange.Redis
             return Send(context, ref frame, flags, handler, cancellationToken);
         }
 
-        /// <summary>A send through a blocking context: complete before returning; see <see cref="RespContext.Blocking"/>.</summary>
-        /// <remarks>
-        /// A failure is a FAULTED task rather than a throw, as from the asynchronous path: the methods built on the
-        /// send path return tasks, and a caller - an <c>async</c> method composing several sends, say - may hold
-        /// one before reading it. Allocates only on failure.
-        /// </remarks>
-        /// <summary>Whether a send may be answered from, or stored into, the client-side cache.</summary>
-        /// <remarks>
-        /// <para>
-        /// <b>Never inside a transaction.</b> A read queued between <c>MULTI</c> and <c>EXEC</c> is part of an
-        /// atomic unit: its answer is whatever the key holds when <c>EXEC</c> runs, interleaved with the
-        /// transaction's own writes. Answering it from the cache instead returns a value from before the
-        /// transaction - immediately, without queueing it - which is exactly the atomicity the caller asked for
-        /// and did not get. Storing the reply would be harmless, but there is nothing to gain from treating the
-        /// two halves differently.
-        /// </para>
-        /// <para>
-        /// A <b>batch</b> is not excluded: it is pipelining, not atomicity, and a cached answer to a batched
-        /// read is as good as any other. Local-write invalidation still runs for a transaction's writes - that
-        /// happens before this check, and erring early there only costs a refill.
-        /// </para>
-        /// </remarks>
-        private static bool UsesCache(RespExecutorBase executor, Caching.RespClientCache cache, CommandFlags flags)
-            => !executor.Transactional && cache.PermitsCaching(flags);
-
-        /// <summary>
-        /// A read under an external-storage policy behaves as if it had said
-        /// <see cref="CommandFlags.CacheOptIn"/>.
-        /// </summary>
-        /// <remarks>
-        /// The read's purpose is enrollment - the external layer hears about a key by reading it - so the
-        /// gates that drop reads not worth <i>keeping</i> (the admission doorkeeper, an opt-in tracking
-        /// mode's default-off) must not drop it silently. The client-cache flag field being non-zero means
-        /// the caller already took a position: <see cref="CommandFlags.CacheOptIn"/> needs no help, and
-        /// <see cref="CommandFlags.CacheOptOut"/> is the stronger, narrower statement - ORing opt-in beside
-        /// it would also trip the reserved-pair check that already ran.
-        /// </remarks>
-        private static CommandFlags WithPolicyOptIn(CommandFlags flags, Caching.RespClientCache? cache, Caching.CachePolicy? policy)
-            => cache is not null
-               && (flags & CommandFlagsInternal.MaskClientCache) == 0
-               && (policy ?? cache.Policy).Storage == Caching.CacheStorage.External
-                ? flags | CommandFlags.CacheOptIn
-                : flags;
-
         /// <summary>Whether a send through <paramref name="context"/> should block, rather than go the asynchronous way.</summary>
         /// <remarks>
         /// <b>Asked of the executor as well as the context</b>, because not every executor can: one that queues
@@ -1248,63 +1079,6 @@ namespace StackExchange.Redis
         {
             request.Dispose();
             throw new InvalidOperationException("No executor is configured on this context.");
-        }
-
-        // the cache probe is identical for both, and borrows rather than detaching: on a HIT the request
-        // never reaches the executor, so it never needs an owned lease
-        private static bool TryServeFromCache<TResult>(
-            RespExecutorBase executor,
-            ref RespRequestFrame request,
-            IRespHandler<TResult> handler,
-            RespClientCache cache,
-            Caching.CachePolicy? policy,
-            CommandFlags flags,
-            [MaybeNullWhen(false)] out TResult result)
-        {
-            if ((flags & CommandFlags.CacheNoLocalServe) != 0)
-            {
-                // the caller said "my answer comes from the server". No probe - and no refresh claim
-                // either, because the round trip this forces is fresher than any refresh it could claim
-                result = default;
-                return false;
-            }
-
-            if (!cache.TryGet(request.AsHashedLookupKey(), executor.Database, policy, out var hit, out var refresh, out var reuse))
-            {
-                result = default;
-                return false;
-            }
-
-            if (refresh)
-            {
-                // this caller claimed the refresh, so the request cannot simply be dropped: it IS the thing
-                // that needs re-sending. Detach hands ownership to the background send, which disposes it.
-                // The refreshing read re-registers the keys, so under OPTIN mode it carries CLIENT CACHING
-                // YES exactly as the original fill did.
-                StartRefresh(executor, request.Detach(flags, cache.FillPrefix), cache);
-            }
-            else
-            {
-                request.Dispose();
-            }
-
-            try
-            {
-                // a memoized parse of this very payload - same handler, same bytes, so the same answer -
-                // served without touching the reader; else parse, and offer the result to the NEXT hit if
-                // the rules say it is safe to share
-                if (!reuse.TryGet(handler, out result))
-                {
-                    result = Parse(handler, hit);
-                    if (MayShareResult(handler, in result)) reuse.TrySet(handler, result, EstimateMemoBytes(handler, in result));
-                }
-
-                return true;
-            }
-            finally
-            {
-                hit.Release();
-            }
         }
 
         /// <summary>Whether a parsed result may be handed to more than one caller.</summary>
@@ -1365,181 +1139,6 @@ namespace StackExchange.Redis
 #else
                 24; // the fallback only enrolls primitives and enums, none larger than 8 bytes
 #endif
-        }
-
-        /// <summary>
-        /// Re-fetch an ageing entry in the background, while its old value is still being served.
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// <b>No factory, no captured state.</b> Refreshing means re-sending the request, because the cache
-        /// key <i>is</i> the request - so this needs nothing from the caller and retains nothing of theirs.
-        /// It is also handler-agnostic: the cache stores the raw reply, so a refresh does not need to know
-        /// what anybody intended to turn the bytes into.
-        /// </para>
-        /// <para>
-        /// Deliberately not awaited. The caller already has an answer - that is the whole point of serving
-        /// stale - so the refresh must not make them wait for a better one. Which means nothing observes the
-        /// task, and every failure has to be swallowed here: an unobserved faulted task is a process-level
-        /// event, and a refresh failing is a normal occurrence rather than an error.
-        /// </para>
-        /// <para>
-        /// The claim is handed back on <b>every</b> path. A refresh that throws and keeps its claim would
-        /// pin the entry stale until its hard expiry, still serving the whole time.
-        /// </para>
-        /// </remarks>
-        private static void StartRefresh(
-            RespExecutorBase executor,
-            RespRequest request,
-            RespClientCache cache)
-        {
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    if (!cache.TryBeginRefresh(request, executor.Database, out var fill))
-                    {
-                        return;
-                    }
-
-                    RespPayload? response = null;
-                    try
-                    {
-                        response = await executor.SendAsync(fill.Key).ConfigureAwait(false);
-                        if (response is not null) cache.TryComplete(fill, response);
-                        else fill.Abandon();
-                    }
-                    catch
-                    {
-                        fill.Abandon();
-                        throw;
-                    }
-                    finally
-                    {
-                        response?.Release();
-                    }
-                }
-                catch
-                {
-                    // a refresh is best-effort by construction: the caller already has an answer, and the
-                    // entry expires on its own if this keeps failing
-                }
-                finally
-                {
-                    cache.EndRefresh(request, executor.Database);
-                    request.Dispose();
-                }
-            });
-        }
-
-#if NET6_0_OR_GREATER
-        [AsyncMethodBuilder(typeof(System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder<>))]
-#endif
-        private static async ValueTask<TResult> AwaitFill<TResult>(
-            RespExecutorBase executor,
-            RespClientCache.RespFill fill,
-            IRespHandler<TResult> handler,
-            RespClientCache cache,
-            Caching.CachePolicy? policy,
-            CancellationToken cancellationToken)
-        {
-            RespPayload response;
-            try
-            {
-                response = await executor.SendAsync(fill.Key, cancellationToken).ConfigureAwait(false);
-            }
-            catch
-            {
-                // a fill that never completes strands its waiters on a reply that is never coming, and
-                // leaks the key; Abandon does both halves
-                fill.Abandon();
-                throw;
-            }
-
-            try
-            {
-                if (response is null)
-                {
-                    // as in the synchronous path: fire-and-forget no longer gets this far, but an executor
-                    // may still answer null, and a fill left open would strand its waiters
-                    fill.Abandon();
-                    return default!;
-                }
-
-                cache.TryComplete(fill, response, policy);
-                return Parse(handler, response);
-            }
-            finally
-            {
-                response?.Release();
-            }
-        }
-
-        /// <summary>
-        /// Wait for a request already in flight, then take the answer from the cache.
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// The wait carries no value; the leader's payload is reference-counted and handing it across
-        /// threads would mean racing its release. Re-probing instead reuses <c>TryGet</c>'s retain-and-
-        /// recheck, and is automatically right when the leader's reply turned out not to be cacheable.
-        /// </para>
-        /// <para>
-        /// The fallback send is not a failure path - it is what this caller would have done anyway without
-        /// coalescing, so the worst case is exactly today's behaviour plus one wait.
-        /// </para>
-        /// <para>
-        /// The wait is bounded by the leader's own request rather than by this caller's token: the leader
-        /// always completes its fill, including when it throws. A caller with a shorter deadline than the
-        /// leader therefore waits longer than it asked to, which is the one rough edge here.
-        /// </para>
-        /// </remarks>
-#if NET6_0_OR_GREATER
-        [AsyncMethodBuilder(typeof(System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder<>))]
-#endif
-        private static async ValueTask<TResult> AwaitShared<TResult>(
-            RespExecutorBase executor,
-            RespRequest owned,
-            Task pending,
-            IRespHandler<TResult> handler,
-            RespClientCache cache,
-            Caching.CachePolicy? policy,
-            CancellationToken cancellationToken)
-        {
-            try
-            {
-                await pending.ConfigureAwait(false);
-                cancellationToken.ThrowIfCancellationRequested();
-
-                // NOTE: the fallback send below does not enroll the policy's removal observer - it has no
-                // fill, so no captured dependencies. Rare (the leader's reply was not cacheable), and the
-                // consumer's own freshness bound covers it exactly as it covers an uncached read.
-                if (cache.TryGet(owned, executor.Database, policy, out var hit, out _, out _))
-                {
-                    try
-                    {
-                        return Parse(handler, hit);
-                    }
-                    finally
-                    {
-                        hit.Release();
-                    }
-                }
-
-                var response = await executor.SendAsync(owned, cancellationToken).ConfigureAwait(false);
-                try
-                {
-                    return Parse(handler, response);
-                }
-                finally
-                {
-                    response?.Release();
-                }
-            }
-            finally
-            {
-                owned.Dispose();
-            }
         }
 
         /// <summary>The awaiting tail of an uncached send.</summary>
