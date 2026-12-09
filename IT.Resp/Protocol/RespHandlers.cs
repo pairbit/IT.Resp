@@ -217,9 +217,6 @@ namespace StackExchange.Redis.Protocol
             /// <summary>A boolean element; unlike the top-level handler, nil is not "no" here.</summary>
             internal static readonly RespReader.Projection<bool> Boolean = static (ref r) => r.ReadBoolean();
 
-            /// <summary>A per-key outcome from <c>PERSIST</c>.</summary>
-            internal static readonly RespReader.Projection<PersistResult> Persist = static (ref r) => (PersistResult)r.ReadInt64();
-
             /// <summary>A score element; <c>ZMSCORE</c> replies nil for a member that is not there.</summary>
             internal static readonly RespReader.Projection<double?> NullableDouble = static (ref r) => r.IsNull ? (double?)null : r.ReadDouble();
 
@@ -516,8 +513,6 @@ namespace StackExchange.Redis.Protocol
             IRespPayloadHandler<ReadOnlyLease<RespValue>>,
             IRespHandler<Lease<byte>?>,
             IRespHandler<Lease<long?>>,
-            IRespHandler<PersistResult[]>,
-            IRespHandler<ReadOnlyLease<PersistResult>>,
             IRespHandler<ReadOnlyLease<byte>?>,
             IRespHandler<ReadOnlyLease<long?>>,
             IRespHandler<RedisValue>,
@@ -621,9 +616,6 @@ namespace StackExchange.Redis.Protocol
 
             ReadOnlyLease<bool> IRespHandler<ReadOnlyLease<bool>>.Parse(ref RespReader reader)
                 => ReadScalarLease(ref reader, Elements.Boolean);
-
-            ReadOnlyLease<PersistResult> IRespHandler<ReadOnlyLease<PersistResult>>.Parse(ref RespReader reader)
-                => ReadScalarLease(ref reader, Elements.Persist);
 
             /// <remarks>ZMSCORE replies nil for a member that is not there, so the element type is nullable.</remarks>
             ReadOnlyLease<double?> IRespHandler<ReadOnlyLease<double?>>.Parse(ref RespReader reader)
@@ -797,11 +789,6 @@ namespace StackExchange.Redis.Protocol
             {
                 return reader.ReadPastArray(Elements.Boolean, scalar: true) ?? Array.Empty<bool>();
             }
-
-            PersistResult[] IRespHandler<PersistResult[]>.Parse(ref RespReader reader)
-            {
-                return reader.ReadPastArray(Elements.Persist, scalar: true) ?? Array.Empty<PersistResult>();
-            }
         }
 
         private sealed class SuccessHandler : IRespHandler<bool>
@@ -817,7 +804,6 @@ namespace StackExchange.Redis.Protocol
         private static readonly IRespHandler<ValueCondition?> s_digest = DefaultHandlers.Instance;
         private static readonly IRespHandler<Lease<long?>> s_nullableInt64Lease = DefaultHandlers.Instance;
         private static readonly IRespHandler<long[]> s_int64Array = DefaultHandlers.Instance;
-        private static readonly IRespHandler<PersistResult[]> s_persistResults = DefaultHandlers.Instance;
         private static readonly IRespHandler<bool[]> s_booleans = DefaultHandlers.Instance;
         private static readonly IRespHandler<double?> s_nullableDouble = DefaultHandlers.Instance;
         private static readonly IRespHandler<double?[]> s_nullableDoubles = DefaultHandlers.Instance;
