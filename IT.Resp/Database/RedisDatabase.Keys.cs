@@ -19,22 +19,6 @@
     internal partial class RedisDatabase
     {
         /// <inheritdoc/>
-        public bool KeyExists(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Keys.ExistsAsync(key, flags));
-
-        /// <inheritdoc/>
-        public Task<bool> KeyExistsAsync(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => _inner.Keys.ExistsAsync(key, flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
-        public long KeyExists(RedisKey[] keys, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Keys.ExistsAsync(Required(keys, nameof(keys)), flags));
-
-        /// <inheritdoc/>
-        public Task<long> KeyExistsAsync(RedisKey[] keys, CommandFlags flags = CommandFlags.None)
-            => _inner.Keys.ExistsAsync(Required(keys, nameof(keys)), flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
         public bool KeyPersist(RedisKey key, CommandFlags flags = CommandFlags.None)
             => Wait(Blocking.Keys.PersistAsync(key, flags));
 

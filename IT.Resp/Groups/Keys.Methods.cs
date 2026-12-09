@@ -15,26 +15,6 @@ public static partial class Keys
         => keys.Context.SendAsync<bool>(
             $"{RedisCommand.DEL}{key}", flags, cancellationToken: cancellationToken);
 
-    /// <summary>EXISTS.</summary>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="key">The key to test.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<bool> ExistsAsync(this RespKeys keys, RedisKey key, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => keys.Context.SendAsync<bool>(
-            $"{RedisCommand.EXISTS}{key}", flags, cancellationToken: cancellationToken);
-
-    /// <summary>EXISTS with several keys; the reply counts them, including duplicates.</summary>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="targets">The keys to test.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<long> ExistsAsync(this RespKeys keys, ReadOnlySpan<RedisKey> targets, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => targets.IsEmpty
-            ? new ValueTask<long>(0L)
-            : keys.Context.SendAsync<long>(
-                $"{RedisCommand.EXISTS}{targets}", flags, cancellationToken: cancellationToken);
-
     /// <summary>EXPIRE/PEXPIRE/EXPIREAT/PEXPIREAT, chosen from the expiry.</summary>
     /// <param name="keys">The key command group.</param>
     /// <param name="key">The key to set a deadline on.</param>

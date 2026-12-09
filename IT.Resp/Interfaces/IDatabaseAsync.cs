@@ -16,12 +16,6 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="IDatabase.IdentifyEndpoint(RedisKey, CommandFlags)"/>
         Task<EndPoint?> IdentifyEndpointAsync(RedisKey key = default, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="IDatabase.KeyExists(RedisKey, CommandFlags)"/>
-        Task<bool> KeyExistsAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.KeyExists(RedisKey[], CommandFlags)"/>
-        Task<long> KeyExistsAsync(RedisKey[] keys, CommandFlags flags = CommandFlags.None);
-
         /// <inheritdoc cref="IDatabase.KeyExpire(RedisKey, TimeSpan?, CommandFlags)"/>
         [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
         Task<bool> KeyExpireAsync(RedisKey key, TimeSpan? expiry, CommandFlags flags);
