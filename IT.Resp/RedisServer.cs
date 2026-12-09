@@ -301,29 +301,11 @@ namespace StackExchange.Redis
         public Task<string[]> CommandListAsync(RedisValue? moduleName = null, RedisValue? category = null, RedisValue? pattern = null, CommandFlags flags = CommandFlags.None)
             => Context.Diagnostics.CommandListArray(moduleName, category, pattern, flags).AsTask(asyncState, flags);
 
-        public long DatabaseSize(int database = -1, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Keyspace.CountAsync(multiplexer.ApplyDefaultDatabase(database), flags));
-
-        public Task<long> DatabaseSizeAsync(int database = -1, CommandFlags flags = CommandFlags.None)
-            => Context.Keyspace.CountAsync(multiplexer.ApplyDefaultDatabase(database), flags).AsTask(asyncState, flags);
-
         public RedisValue Echo(RedisValue message, CommandFlags flags)
             => Wait(Context.Diagnostics.EchoAsync(message, flags));
 
         public Task<RedisValue> EchoAsync(RedisValue message, CommandFlags flags)
             => Context.Diagnostics.EchoAsync(message, flags).AsTask(asyncState, flags);
-
-        public void FlushAllDatabases(CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Keyspace.FlushAllAsync(flags));
-
-        public Task FlushAllDatabasesAsync(CommandFlags flags = CommandFlags.None)
-            => Context.Keyspace.FlushAllAsync(flags).AsTask(asyncState, flags);
-
-        public void FlushDatabase(int database = -1, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Keyspace.FlushAsync(multiplexer.ApplyDefaultDatabase(database), flags));
-
-        public Task FlushDatabaseAsync(int database = -1, CommandFlags flags = CommandFlags.None)
-            => Context.Keyspace.FlushAsync(multiplexer.ApplyDefaultDatabase(database), flags).AsTask(asyncState, flags);
 
         public ServerCounters GetCounters() => server.GetCounters();
 
@@ -584,12 +566,6 @@ namespace StackExchange.Redis
 
         public Task<long> SubscriptionSubscriberCountAsync(RedisChannel channel, CommandFlags flags = CommandFlags.None)
             => Context.PubSub.SubscriberCountAsync(channel, flags).AsTask(asyncState, flags);
-
-        public void SwapDatabases(int first, int second, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Keyspace.SwapAsync(first, second, flags));
-
-        public Task SwapDatabasesAsync(int first, int second, CommandFlags flags = CommandFlags.None)
-            => Context.Keyspace.SwapAsync(first, second, flags).AsTask(asyncState, flags);
 
         public DateTime Time(CommandFlags flags = CommandFlags.None)
             => Wait(Context.Diagnostics.TimeAsync(flags));

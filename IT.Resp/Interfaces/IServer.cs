@@ -182,17 +182,6 @@ namespace StackExchange.Redis
         Task<string[]> CommandListAsync(RedisValue? moduleName = null, RedisValue? category = null, RedisValue? pattern = null, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
-        /// Return the number of keys in the database.
-        /// </summary>
-        /// <param name="database">The database ID.</param>
-        /// <param name="flags">The command flags to use.</param>
-        /// <remarks><seealso href="https://redis.io/commands/dbsize"/></remarks>
-        long DatabaseSize(int database = -1, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="DatabaseSize(int, CommandFlags)"/>
-        Task<long> DatabaseSizeAsync(int database = -1, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// Return the same message passed in.
         /// </summary>
         /// <param name="message">The message to echo.</param>
@@ -202,27 +191,6 @@ namespace StackExchange.Redis
 
         /// <inheritdoc cref="Echo(RedisValue, CommandFlags)"/>
         Task<RedisValue> EchoAsync(RedisValue message, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Delete all the keys of all databases on the server.
-        /// </summary>
-        /// <param name="flags">The command flags to use.</param>
-        /// <remarks><seealso href="https://redis.io/commands/flushall"/></remarks>
-        void FlushAllDatabases(CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="FlushAllDatabases(CommandFlags)"/>
-        Task FlushAllDatabasesAsync(CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Delete all the keys of the database.
-        /// </summary>
-        /// <param name="database">The database ID.</param>
-        /// <param name="flags">The command flags to use.</param>
-        /// <remarks><seealso href="https://redis.io/commands/flushdb"/></remarks>
-        void FlushDatabase(int database = -1, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="FlushDatabase(int, CommandFlags)"/>
-        Task FlushDatabaseAsync(int database = -1, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
         /// Get summary statistics associates with this server.
@@ -431,18 +399,6 @@ namespace StackExchange.Redis
 
         /// <inheritdoc cref="SubscriptionSubscriberCount(RedisChannel, CommandFlags)"/>
         Task<long> SubscriptionSubscriberCountAsync(RedisChannel channel, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Swaps two Redis databases, so that immediately all the clients connected to a given database will see the data of the other database, and the other way around.
-        /// </summary>
-        /// <param name="first">The ID of the first database.</param>
-        /// <param name="second">The ID of the second database.</param>
-        /// <param name="flags">The command flags to use.</param>
-        /// <remarks><seealso href="https://redis.io/commands/swapdb"/></remarks>
-        void SwapDatabases(int first, int second, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="SwapDatabases(int, int, CommandFlags)"/>
-        Task SwapDatabasesAsync(int first, int second, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
         /// The <c>TIME</c> command returns the current server time in UTC format.
