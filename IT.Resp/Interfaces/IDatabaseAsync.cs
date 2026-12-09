@@ -56,15 +56,6 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="IDatabase.KeyPersist(RedisKey, CommandFlags)"/>
         Task<bool> KeyPersistAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="IDatabase.KeyRename(RedisKey, RedisKey, When, CommandFlags)"/>
-        Task<bool> KeyRenameAsync(RedisKey key, RedisKey newKey, When when = When.Always, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.KeyTouch(RedisKey, CommandFlags)"/>
-        Task<bool> KeyTouchAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.KeyTouch(RedisKey[], CommandFlags)"/>
-        Task<long> KeyTouchAsync(RedisKey[] keys, CommandFlags flags = CommandFlags.None);
-
         /// <inheritdoc cref="IDatabase.LockQuery(RedisKey, CommandFlags)"/>
         Task<RedisValue> LockQueryAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
 

@@ -51,30 +51,6 @@
             => _inner.Keys.ExpireTimeAsync(key, flags).AsTask(AsyncState, flags);
 
         /// <inheritdoc/>
-        public bool KeyTouch(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Keys.TouchAsync(key, flags));
-
-        /// <inheritdoc/>
-        public Task<bool> KeyTouchAsync(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => _inner.Keys.TouchAsync(key, flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
-        public long KeyTouch(RedisKey[] keys, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Keys.TouchAsync(Required(keys, nameof(keys)), flags));
-
-        /// <inheritdoc/>
-        public Task<long> KeyTouchAsync(RedisKey[] keys, CommandFlags flags = CommandFlags.None)
-            => _inner.Keys.TouchAsync(Required(keys, nameof(keys)), flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
-        public bool KeyRename(RedisKey key, RedisKey newKey, When when = When.Always, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Keys.RenameAsync(key, newKey, when, flags));
-
-        /// <inheritdoc/>
-        public Task<bool> KeyRenameAsync(RedisKey key, RedisKey newKey, When when = When.Always, CommandFlags flags = CommandFlags.None)
-            => _inner.Keys.RenameAsync(key, newKey, when, flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
         public bool KeyMove(RedisKey key, int database, CommandFlags flags = CommandFlags.None)
             => Wait(Blocking.Keys.MoveAsync(key, database, flags));
 

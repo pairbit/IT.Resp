@@ -116,57 +116,6 @@ public static partial class Keys
         => keys.Context.SendAsync<DateTime?>(
             $"{RedisCommand.PEXPIRETIME}{key}", flags, cancellationToken: cancellationToken);
 
-    /// <summary>RENAME, or RENAMENX when the destination must not exist.</summary>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="key">The key to rename.</param>
-    /// <param name="newKey">The name to give it.</param>
-    /// <param name="when">Whether an existing destination may be replaced.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<bool> RenameAsync(
-        this RespKeys keys,
-        RedisKey key,
-        RedisKey newKey,
-        When when = When.Always,
-        CommandFlags flags = CommandFlags.None,
-        CancellationToken cancellationToken = default)
-    {
-        var command = when switch
-        {
-            When.Always => RedisCommand.RENAME,
-            When.NotExists => RedisCommand.RENAMENX,
-            _ => throw new ArgumentOutOfRangeException(nameof(when), when, "RENAME has no XX form."),
-        };
-
-        return keys.Context.SendAsync<bool>(
-            $"{command}{key}{newKey}", flags, cancellationToken: cancellationToken);
-    }
-
-    /// <summary>TOUCH: mark a key as recently used, reporting whether it was there.</summary>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="key">The key to touch.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <b>Never cached.</b> The point of the command is the side effect on the server's idle/LRU
-    /// bookkeeping, so answering it locally would skip the only thing it was called for - and the reply
-    /// it happens to return would then be a cached statement about existence with nothing to correct it.
-    /// </remarks>
-    public static ValueTask<bool> TouchAsync(this RespKeys keys, RedisKey key, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => keys.Context.SendAsync<bool>(
-            $"{RedisCommand.TOUCH}{key}", flags.NeverCached(), cancellationToken: cancellationToken);
-
-    /// <inheritdoc cref="Keys.TouchAsync(RespKeys, RedisKey, CommandFlags, CancellationToken)"/>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="targets">The keys to touch.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<long> TouchAsync(this RespKeys keys, ReadOnlySpan<RedisKey> targets, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => targets.IsEmpty
-            ? new ValueTask<long>(0L)
-            : keys.Context.SendAsync<long>(
-                $"{RedisCommand.TOUCH}{targets}", flags.NeverCached(), cancellationToken: cancellationToken);
-
     /// <summary>KEYS: every key matching a pattern, in one reply.</summary>
     /// <param name="keys">The key command group.</param>
     /// <param name="pattern">The glob to match.</param>

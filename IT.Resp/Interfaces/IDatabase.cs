@@ -181,40 +181,6 @@ namespace StackExchange.Redis
         bool KeyPersist(RedisKey key, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
-        /// Renames <paramref name="key"/> to <paramref name="newKey"/>.
-        /// It returns an error when the source and destination names are the same, or when key does not exist.
-        /// </summary>
-        /// <param name="key">The key to rename.</param>
-        /// <param name="newKey">The key to rename to.</param>
-        /// <param name="when">What conditions to rename under (defaults to always).</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if the key was renamed, <see langword="false"/> otherwise.</returns>
-        /// <remarks>
-        /// See
-        /// <seealso href="https://redis.io/commands/rename"/>,
-        /// <seealso href="https://redis.io/commands/renamenx"/>.
-        /// </remarks>
-        bool KeyRename(RedisKey key, RedisKey newKey, When when = When.Always, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Alters the last access time of a key.
-        /// </summary>
-        /// <param name="key">The key to touch.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if the key was touched, <see langword="false"/> otherwise.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/touch"/></remarks>
-        bool KeyTouch(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Alters the last access time of the specified <paramref name="keys"/>. A key is ignored if it does not exist.
-        /// </summary>
-        /// <param name="keys">The keys to touch.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The number of keys that were touched.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/touch"/></remarks>
-        long KeyTouch(RedisKey[] keys, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// Queries the token held against a lock.
         /// </summary>
         /// <param name="key">The key of the lock.</param>
