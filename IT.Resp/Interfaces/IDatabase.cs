@@ -24,8 +24,6 @@ namespace StackExchange.Redis
 
         bool KeyPersist(RedisKey key, CommandFlags flags = CommandFlags.None);
 
-        RedisValue LockQuery(RedisKey key, CommandFlags flags = CommandFlags.None);
-
         bool LockTake(RedisKey key, RedisValue value, TimeSpan expiry, CommandFlags flags = CommandFlags.None);
 
         long Publish(RedisChannel channel, RedisValue message, CommandFlags flags = CommandFlags.None);

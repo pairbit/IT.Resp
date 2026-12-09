@@ -307,13 +307,5 @@ namespace StackExchange.Redis
             if (value.IsNull) throw new ArgumentNullException(nameof(value));
             return context.Strings.SetAsync(key, value, new Expiration(expiry), ValueCondition.NotExists, flags);
         }
-
-        /// <inheritdoc/>
-        public RedisValue LockQuery(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Strings.GetAsync(key, flags));
-
-        /// <inheritdoc/>
-        public Task<RedisValue> LockQueryAsync(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => _inner.Strings.GetAsync(key, flags).AsTask(AsyncState, flags);
     }
 }
