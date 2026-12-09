@@ -1,16 +1,9 @@
-﻿using System;
-using System.Threading;
-using System.Threading.Tasks;
-using RESPite;
+﻿using RESPite;
 using RESPite.Messages;
 using StackExchange.Redis.Protocol;
 
 namespace StackExchange.Redis;
 
-/// <content>
-/// The publish/subscribe commands.
-/// </content>
-/// <remarks><inheritdoc cref="HyperLogLog" path="/remarks"/></remarks>
 public static partial class PubSub
 {
     public static ValueTask<long> PublishAsync(this RespPubSub pubsub, RedisChannel channel, RedisValue message, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
@@ -28,65 +21,9 @@ public static partial class PubSub
             $"{channel.GetPublishCommand()}{channel}{message}", flags, cancellationToken: cancellationToken);
     }
 
-    /// <summary>PUBSUB CHANNELS: the channels this server has subscribers for.</summary>
-    /// <param name="pubsub">The pub/sub command group.</param>
-    /// <param name="pattern">Only report channels matching this, or everything when omitted.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <b>The answer is one node's</b>, not the deployment's: a cluster propagates a publish across the
-    /// bus, but each node only knows the subscribers attached to it. Asking a different node is asking a
-    /// different question.
-    /// </remarks>
-    public static ValueTask<RedisChannel[]> ChannelsAsync(this RespPubSub pubsub, RedisChannel pattern = default, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-    {
-        // the names come back prefixed, and a caller never used the prefixed form - it belongs to the
-        // wire, exactly as it does on the way out
-        var handler = ChannelArrayHandler.For(pubsub.Context.ChannelPrefix);
-        return pattern.IsNullOrEmpty
-            ? pubsub.Context.SendAsync($"{RedisCommand.PUBSUB}{RespLiterals.Channels}", flags, handler, cancellationToken)
-            : pubsub.Context.SendAsync($"{RedisCommand.PUBSUB}{RespLiterals.Channels}{pattern}", flags, handler, cancellationToken);
-    }
-
-    /// <summary>PUBSUB NUMPAT: how many pattern subscriptions this server is serving.</summary>
-    /// <param name="pubsub">The pub/sub command group.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks><inheritdoc cref="ChannelsAsync" path="/remarks"/></remarks>
-    public static ValueTask<long> PatternCountAsync(this RespPubSub pubsub, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => pubsub.Context.SendAsync<long>($"{RedisCommand.PUBSUB}{RespLiterals.NumPat}", flags, cancellationToken: cancellationToken);
-
-    /// <summary>PUBSUB NUMSUB: how many subscribers this server has for one channel.</summary>
-    /// <param name="pubsub">The pub/sub command group.</param>
-    /// <param name="channel">The channel to count.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks><inheritdoc cref="ChannelsAsync" path="/remarks"/></remarks>
     public static ValueTask<long> SubscriberCountAsync(this RespPubSub pubsub, RedisChannel channel, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
         => pubsub.Context.SendAsync($"{RedisCommand.PUBSUB}{RespLiterals.NumSub}{channel}", flags, NumSubHandler.Instance, cancellationToken);
 
-    /// <summary>SUBSCRIBE, PSUBSCRIBE or SSUBSCRIBE, chosen by what kind of channel this is.</summary>
-    /// <param name="pubsub">The pub/sub command group.</param>
-    /// <param name="channel">The channel or pattern to subscribe to.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <para>
-    /// <b>Internal: subscribing is not a command, it is a registration</b>, and the thing that owns the
-    /// registration is the multiplexer - handlers, queues, and which server currently holds the
-    /// subscription all outlive this call. So the public way to subscribe stays
-    /// <see cref="ISubscriber"/>, and this is how that reaches the server. See design notes D2.5.
-    /// </para>
-    /// <para>
-    /// <b>The context decides the connection, not this.</b> Under RESP2 a subscription needs its own
-    /// socket and under RESP3 it does not, which is <c>RespConnectionManager.SubscriptionContext</c>'s business;
-    /// what arrives here is already the right one.
-    /// </para>
-    /// <para>
-    /// Answers the server's own count of what this connection is now subscribed to, which is the third
-    /// element of the confirmation and the number the shipped <c>TrackSubscriptionsProcessor</c> records.
-    /// </para>
-    /// </remarks>
     internal static ValueTask<long> SubscribeAsync(
         this RespPubSub pubsub,
         RedisChannel channel,
@@ -98,12 +35,6 @@ public static partial class PubSub
             SubscriptionConfirmationHandler.Instance,
             cancellationToken);
 
-    /// <summary>UNSUBSCRIBE, PUNSUBSCRIBE or SUNSUBSCRIBE, chosen the same way.</summary>
-    /// <param name="pubsub">The pub/sub command group.</param>
-    /// <param name="channel">The channel or pattern to stop receiving.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks><inheritdoc cref="SubscribeAsync" path="/remarks"/></remarks>
     internal static ValueTask<long> UnsubscribeAsync(
         this RespPubSub pubsub,
         RedisChannel channel,
@@ -115,15 +46,6 @@ public static partial class PubSub
             SubscriptionConfirmationHandler.Instance,
             cancellationToken);
 
-    /// <summary>Which of the six spellings this channel wants.</summary>
-    /// <param name="channel">The channel, whose options carry the answer.</param>
-    /// <param name="subscribe">Subscribing rather than unsubscribing.</param>
-    /// <remarks>
-    /// <b>The same mapping as <c>Subscription.GetSubscriptionMessage</c></b>, and the same two options
-    /// masked out of the question: <c>KeyRouted</c> and <c>IgnoreChannelPrefix</c> change where a
-    /// subscription goes and how its name is written, not which command says it. A sharded channel is the
-    /// one that genuinely is a different command, because <c>SSUBSCRIBE</c> is slot-scoped.
-    /// </remarks>
     internal static RedisCommand SubscribeCommand(in RedisChannel channel, bool subscribe)
     {
         const RedisChannel.RedisChannelOptions OptionsMask = ~(
@@ -143,13 +65,6 @@ public static partial class PubSub
         };
     }
 
-    /// <summary>Reads a subscribe/unsubscribe confirmation: the kind, the channel, and the count.</summary>
-    /// <remarks>
-    /// <b>The count is the only part not already known</b> - the caller chose the command and the channel -
-    /// and it is how many subscriptions this CONNECTION now holds, not how many subscribers the channel
-    /// has. Under RESP3 the confirmation arrives as a push frame, which the dispatcher deliberately hands
-    /// back for ordinary matching rather than consuming; this reads it either way.
-    /// </remarks>
     private sealed class SubscriptionConfirmationHandler : IRespHandler<long>
     {
         internal static readonly SubscriptionConfirmationHandler Instance = new();
@@ -169,12 +84,6 @@ public static partial class PubSub
         }
     }
 
-    /// <summary>Reads <c>PUBSUB CHANNELS</c>: a flat array of channel names.</summary>
-    /// <remarks>
-    /// <b>Literal channels, never patterns.</b> What comes back is what somebody subscribed to, and a
-    /// name containing <c>*</c> is a name rather than a pattern - reading them as patterns would make a
-    /// channel called <c>news.*</c> compare equal to a subscription it has nothing to do with.
-    /// </remarks>
     internal sealed class ChannelArrayHandler : IRespHandler<RedisChannel[]>
     {
         private static readonly ChannelArrayHandler Unprefixed = new(default);
