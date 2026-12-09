@@ -775,7 +775,6 @@ namespace StackExchange.Redis
             // the category has to be settled before PermitsCaching sees it. At the call site that was
             // convention; here it is the order of the statements.
             flags = flags.WithDefaultCategory(request.Command);
-            DemandCacheFlags(flags, ref request);
 
             var executor = context.Executor ?? ThrowNoExecutor(ref request);
 
@@ -838,7 +837,6 @@ namespace StackExchange.Redis
             // the category has to be settled before PermitsCaching sees it. At the call site that was
             // convention; here it is the order of the statements.
             flags = flags.WithDefaultCategory(request.Command);
-            DemandCacheFlags(flags, ref request);
 
             var executor = context.Executor ?? ThrowNoExecutor(ref request);
             if (executor.CopiesRequestOnSend && typeof(TResult) != typeof(RespPayload))
@@ -854,29 +852,6 @@ namespace StackExchange.Redis
             }
 
             return executor.SendTypedAsync(request.Detach(flags, null), handler, cancellationToken);
-        }
-
-        /// <summary>
-        /// Refuse the reserved encoding of the client-cache field: both bits set.
-        /// </summary>
-        /// <remarks>
-        /// Two bits, three meanings - default, <see cref="CommandFlags.CacheOptIn"/>,
-        /// <see cref="CommandFlags.CacheOptOut"/> - and the fourth is kept free rather than given a meaning
-        /// chosen for symmetry. Checked here, at the one place every command's flags pass, whether or not a
-        /// cache is configured: a reserved value should fail the same way everywhere. One mask and compare.
-        /// </remarks>
-        private static void DemandCacheFlags(CommandFlags flags, ref RespRequestFrame request)
-        {
-            if ((flags & CommandFlagsInternal.MaskClientCache) == CommandFlagsInternal.MaskClientCache)
-            {
-                request.Dispose();
-                ThrowBothCacheFlags();
-            }
-
-            [DoesNotReturn]
-            static void ThrowBothCacheFlags() => throw new ArgumentException(
-                $"{nameof(CommandFlags.CacheOptIn)} and {nameof(CommandFlags.CacheOptOut)} cannot be combined; the pair is reserved.",
-                "flags");
         }
 
         /// <summary>

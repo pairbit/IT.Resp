@@ -30,9 +30,6 @@ internal static class CommandFlagsInternal
         // asked for THAT server, and gets that server's answer. Never caller-selectable.
         RoutedFlag = (CommandFlags)(1 << 25);
 
-    /// <summary>The caller-facing client-cache field: two bits, three meanings, both set reserved.</summary>
-    internal const CommandFlags MaskClientCache = CommandFlags.CacheOptIn | CommandFlags.CacheOptOut;
-
     internal const CommandFlags MaskPrimaryServerPreference = CommandFlags.DemandMaster
                                                              | CommandFlags.DemandReplica
                                                              | CommandFlags.PreferMaster
@@ -51,10 +48,6 @@ internal static class CommandFlagsInternal
                                                      | (CommandFlags)1 // CommandFlags.HighPriority; obsolete-as-error, but still tolerated from callers
                                                      | CommandFlags.FireAndForget
                                                      | CommandFlags.NoRedirect
-                                                     | CommandFlags.NoScriptCache
-                                                     | MaskClientCache // CacheOptIn and CacheOptOut
-                                                     | CommandFlags.CacheNoLocalServe
-                                                     | CommandFlags.CacheNoLocalStore
                                                      | MaskRetryCategory // caller may override the retry category...
                                                      | CommandServerSpecific // ...and the server-specific flag
                                                      | NoFlushFlag // we'll allow this one even though not advertised
