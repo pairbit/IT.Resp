@@ -14,8 +14,5 @@
     {
         /// <summary>A read whose answer belongs to the node that was asked.</summary>
         internal const CommandFlags NodeLocalRead = CommandFlags.CommandRetryReadOnly | CommandFlagsInternal.CommandServerSpecific;
-
-        /// <summary>An administrative action on the node that was asked.</summary>
-        internal const CommandFlags NodeLocalAdmin = CommandFlags.CommandRetryServerAdmin | CommandFlagsInternal.CommandServerSpecific;
     }
 }

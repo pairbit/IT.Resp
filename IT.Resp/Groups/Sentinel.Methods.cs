@@ -1,28 +1,10 @@
-﻿using System.Collections.Generic;
-using System.Net;
-using System.Threading;
-using System.Threading.Tasks;
-using RESPite;
+﻿using RESPite;
 using RESPite.Messages;
 using StackExchange.Redis.Protocol;
+using System.Net;
 
 namespace StackExchange.Redis;
 
-/// <summary>
-/// The <c>SENTINEL</c> verbs, on the RESP context.
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>Internal, and on the raw context rather than a group</b>, because these exist to serve
-/// <c>IServer</c>'s existing sentinel methods and the multiplexer's own failover tracking - which used to
-/// go through <c>Message</c>, and so while both cores existed dialled a v3 bridge beside the new core's
-/// socket. Whether sentinel deserves a public group is a surface decision this port should not make.
-/// </para>
-/// <para>
-/// The replies are read as the v3 processors read them, including their leniencies: a missing
-/// primary is <see langword="null"/> rather than an error, and entries without a usable address are skipped.
-/// </para>
-/// </remarks>
 internal static class SentinelCommands
 {
     /// <summary>SENTINEL GET-MASTER-ADDR-BY-NAME: where the named service's primary is, or null if unknown.</summary>
@@ -57,14 +39,6 @@ internal static class SentinelCommands
             PairsHandler.Instance,
             cancellationToken);
 
-    /// <summary>SENTINEL MASTERS: every monitored primary, each described as field/value pairs.</summary>
-    internal static ValueTask<KeyValuePair<string, string>[][]> SentinelPrimaries(this RespContext context, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => context.SendAsync(
-            $"{RedisCommand.SENTINEL}{RedisLiterals.MASTERS}",
-            flags.WithRetryCategory(RespServerRetry.NodeLocalRead),
-            PairsArrayHandler.Instance,
-            cancellationToken);
-
     /// <summary>SENTINEL REPLICAS (or SLAVES): the named service's replicas, each described as field/value pairs.</summary>
     internal static ValueTask<KeyValuePair<string, string>[][]> SentinelReplicas(this RespContext context, string serviceName, bool replicaCommands, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
         => context.SendAsync(
@@ -72,22 +46,6 @@ internal static class SentinelCommands
             flags.WithRetryCategory(RespServerRetry.NodeLocalRead),
             PairsArrayHandler.Instance,
             cancellationToken);
-
-    /// <summary>SENTINEL SENTINELS: the other sentinels watching the named service, each as field/value pairs.</summary>
-    internal static ValueTask<KeyValuePair<string, string>[][]> SentinelSentinels(this RespContext context, string serviceName, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => context.SendAsync(
-            $"{RedisCommand.SENTINEL}{RedisLiterals.SENTINELS}{serviceName.AsRedisValue()}",
-            flags.WithRetryCategory(RespServerRetry.NodeLocalRead),
-            PairsArrayHandler.Instance,
-            cancellationToken);
-
-    /// <summary>SENTINEL FAILOVER: force a failover of the named service, as if the primary were unreachable.</summary>
-    /// <remarks>Not node-local-read: it changes the deployment, so it keeps the caller's flags as they are.</remarks>
-    internal static ValueTask SentinelFailover(this RespContext context, string serviceName, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => context.SendAsync(
-            $"{RedisCommand.SENTINEL}{RedisLiterals.FAILOVER}{serviceName.AsRedisValue()}",
-            flags,
-            cancellationToken: cancellationToken);
 
     /// <summary>A <c>host port</c> pair, or nothing - the v3 reading of GET-MASTER-ADDR-BY-NAME.</summary>
     private sealed class PrimaryAddressHandler : IRespHandler<EndPoint?>

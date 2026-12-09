@@ -1,170 +1,11 @@
-﻿using RESPite.Messages;
-using StackExchange.Redis.Protocol;
+﻿namespace StackExchange.Redis;
 
-namespace StackExchange.Redis;
-
-/// <content>
-/// The strings commands.
-/// </content>
-/// <remarks>
-/// Here rather than in a single surface-wide class, so that a group is one place. The extension methods
-/// bind by namespace, and the namespace is <c>StackExchange.Redis</c>, so this costs a caller nothing.
-/// </remarks>
 public static partial class Strings
 {
     public static ValueTask<RedisValue> GetAsync(this RespStrings strings, RedisKey key, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
         => strings.Context.SendAsync<RedisValue>(
             $"{RedisCommand.GET}{key}", flags, cancellationToken: cancellationToken);
 
-    /// <summary>GETDEL.</summary>
-    /// <param name="strings">The string command group.</param>
-    /// <param name="key">The key to read and remove.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<RedisValue> GetDeleteAsync(this RespStrings strings, RedisKey key, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => strings.Context.SendAsync<RedisValue>(
-            $"{RedisCommand.GETDEL}{key}", flags, cancellationToken: cancellationToken);
-
-    /// <summary>GETEX: read the value, and set, keep or clear the expiration in the same call.</summary>
-    /// <param name="strings">The string command group.</param>
-    /// <param name="key">The key to read.</param>
-    /// <param name="expiry">
-    /// The expiration to apply; <see cref="Expiration.Default"/> leaves the TTL untouched, and
-    /// <see cref="Expiration.Persist"/> clears it.
-    /// </param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <para>
-    /// <b>One method where the old surface has three.</b> <c>StringGetSetExpiry</c> exists as a
-    /// <c>TimeSpan?</c> overload and a <c>DateTime</c> one, and neither can say PERSIST -
-    /// <c>StringPersist</c> is a separate command. <see cref="Expiration"/> already spells all of
-    /// those, so taking it collapses the set without losing a single case.
-    /// </para>
-    /// <para>
-    /// The retry category depends on the argument: a bare <c>GETEX</c> is the pure read the table says
-    /// it is, but any of EX/PX/EXAT/PXAT/PERSIST mutates the TTL and makes it a write. ENX has no
-    /// spelling here at all, and <see cref="Expiration.GetTokenCount"/> says so rather than letting it
-    /// render into a command the server will reject.
-    /// </para>
-    /// </remarks>
-    public static ValueTask<RedisValue> GetSetExpiryAsync(this RespStrings strings, RedisKey key, Expiration expiry, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-    {
-        var mutatesTtl = expiry.GetTokenCount(allowEnx: false) != 0;
-        if (mutatesTtl) flags = flags.WithRetryCategory(CommandFlags.CommandRetryWriteLastWins);
-
-        return strings.Context.SendAsync<RedisValue>(
-            $"{RedisCommand.GETEX}{key}{expiry}", flags, cancellationToken: cancellationToken);
-    }
-
-    /// <summary>STRLEN.</summary>
-    /// <param name="strings">The string command group.</param>
-    /// <param name="key">The key to measure.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<long> LengthAsync(this RespStrings strings, RedisKey key, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => strings.Context.SendAsync<long>(
-            $"{RedisCommand.STRLEN}{key}", flags, cancellationToken: cancellationToken);
-
-    /// <summary>APPEND; the reply is the new length.</summary>
-    /// <param name="strings">The string command group.</param>
-    /// <param name="key">The key to append to.</param>
-    /// <param name="value">The value to append.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<long> AppendAsync(this RespStrings strings, RedisKey key, RedisValue value, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => strings.Context.SendAsync<long>(
-            $"{RedisCommand.APPEND}{key}{value}", flags, cancellationToken: cancellationToken);
-
-    /// <summary>SETRANGE; the reply is the new length.</summary>
-    /// <param name="strings">The string command group.</param>
-    /// <param name="key">The key to write into.</param>
-    /// <param name="offset">The byte offset to write at; the value is zero-padded up to it.</param>
-    /// <param name="value">The value to write.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <c>long</c>, not <c>RedisValue</c>. <c>SETRANGE</c> replies with an integer and always has; the
-    /// old surface returns <c>RedisValue</c>, which makes every caller ask a second question of a reply
-    /// that only ever answers one way. The adapter converts, so nothing observable changes for the old
-    /// spelling.
-    /// </remarks>
-    public static ValueTask<long> SetRangeAsync(this RespStrings strings, RedisKey key, long offset, RedisValue value, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => strings.Context.SendAsync<long>(
-            $"{RedisCommand.SETRANGE}{key}{offset}{value}", flags, cancellationToken: cancellationToken);
-
-    /// <summary>DIGEST: the server's hash of the value, as a condition a later write can be gated on.</summary>
-    /// <param name="strings">The string command group.</param>
-    /// <param name="key">The key to digest.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <see langword="null"/> when the key does not exist. The result is directly usable as the
-    /// <c>when</c> of a later <see cref="Strings.SetAsync(RespStrings, RedisKey, RedisValue, Expiration, ValueCondition, CommandFlags, CancellationToken)"/>,
-    /// which is the whole point of returning a <see cref="ValueCondition"/> rather than bytes.
-    /// </remarks>
-    public static ValueTask<ValueCondition?> DigestAsync(this RespStrings strings, RedisKey key, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => strings.Context.SendAsync<ValueCondition?>(
-            $"{RedisCommand.DIGEST}{key}", flags, cancellationToken: cancellationToken);
-
-    /// <summary>SET, in full: expiration and value condition included.</summary>
-    /// <param name="strings">The string command group.</param>
-    /// <param name="key">The key to write.</param>
-    /// <param name="value">The value to write.</param>
-    /// <param name="expiry">When the key should expire; default for no expiration.</param>
-    /// <param name="when">The condition the write is subject to; default to write unconditionally.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <para>
-    /// Deliberately the <b>most complicated</b> command in the spike, because it is the one that tests
-    /// the design rather than demonstrating it: between them <paramref name="expiry"/> and
-    /// <paramref name="when"/> render anywhere from zero to five extra arguments, so the command's
-    /// arity is not known until run time.
-    /// </para>
-    /// <para>
-    /// It is still one straight line of writing. The legacy builder
-    /// (<c>RedisDatabase.GetStringSetMessage</c>) is a ~17-branch decision tree, and most of those
-    /// branches are not about Redis at all - they pick between fixed-arity <c>Message.Create</c>
-    /// overloads, one branch per token count, which is a cost the interpolated form simply does not
-    /// have.
-    /// </para>
-    /// <para>
-    /// <b>Condition before expiration</b>, which is the documented grammar:
-    /// <c>SET key value [NX|XX|IFEQ cmp] [GET] [EX s|PX ms|EXAT|PXAT|KEEPTTL]</c>. Redis itself parses
-    /// the tail as an order-insensitive loop - which is how the legacy builder gets away with emitting
-    /// <c>EX n XX</c> - but other RESP servers need not be as forgiving, and matching the documentation
-    /// costs nothing.
-    /// </para>
-    /// <para>
-    /// <b>It emits the canonical <c>SET</c> and nothing else</b>, where the legacy builder also reaches
-    /// for <c>SETNX</c>, <c>SETEX</c> and <c>PSETEX</c>. <c>SETEX</c>/<c>PSETEX</c> are pure arity
-    /// relics - identical semantics and reply to <c>SET ... EX n</c>. <c>SETNX</c> is <b>not</b>: it
-    /// replies <c>:1</c>/<c>:0</c> where <c>SET ... NX</c> replies <c>+OK</c>/nil, so collapsing it here
-    /// is a real divergence from the old surface, taken deliberately - <c>SET ... NX</c> has been
-    /// available since 2.6.12 and one reply shape beats two.
-    /// </para>
-    /// <para>
-    /// <b>One expression, including the optional arguments.</b> Compose/Complete is not needed here -
-    /// that pairing exists for a fragment whose <i>presence</i> is a branch in the caller's logic, and
-    /// nothing here branches. The result stays <c>ValueTask&lt;bool&gt;</c> rather than the result-less
-    /// <c>SendAsync</c>, because under NX/XX/IFEQ the boolean is real information: a nil reply means
-    /// the write did not happen, which is not an error.
-    /// </para>
-    /// <para>
-    /// The retry category comes from the condition: a conditional write is checked, an unconditional
-    /// one is last-wins. <see cref="ValueCondition.RetryCategory"/> returns
-    /// <see cref="CommandFlags.None"/> for "no opinion", and <c>WithRetryCategory</c> is first-wins, so
-    /// a caller who names a category still keeps it.
-    /// </para>
-    /// <para>
-    /// <b>A null value deletes the key</b>, as it always has on this library's surface. There is no
-    /// <c>SET</c> that stores "no value" - the nearest thing the protocol offers is an empty string,
-    /// which is a <i>different</i> value, and writing that instead would turn "remove this" into
-    /// "store nothing here" without saying so. The condition and expiration have no meaning for a
-    /// delete and are dropped, which is also what the old builder does.
-    /// </para>
-    /// </remarks>
     public static ValueTask<bool> SetAsync(
         this RespStrings strings,
         RedisKey key,
@@ -180,31 +21,6 @@ public static partial class Strings
                 flags.WithRetryCategory(when.RetryCategory),
                 cancellationToken: cancellationToken);
 
-    /// <summary>MSET/MSETNX/MSETEX: set several keys in one command.</summary>
-    /// <param name="strings">The string command group.</param>
-    /// <param name="values">The key/value pairs to write.</param>
-    /// <param name="expiry">When the keys should expire; default for no expiration.</param>
-    /// <param name="when">The condition the write is subject to; default to write unconditionally.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <para>
-    /// <b>Three commands behind one method, and unlike SET's arity relics these are not
-    /// interchangeable.</b> <c>MSETEX</c> alone can carry an expiration or a condition, but it is a
-    /// recent addition; <c>MSET</c> and <c>MSETNX</c> have been there since 1.0.1. So the choice is
-    /// made on what the caller actually asked for, and the widely-available command is used whenever
-    /// it can express the request - which is a server-version decision, not an arity one, and is why
-    /// this branch survives where SET's did not.
-    /// </para>
-    /// <para>
-    /// A value condition beyond NX/XX has no multi-key spelling at all, and says so here rather than
-    /// rendering a command the server will reject.
-    /// </para>
-    /// <para>
-    /// No pairs means no command, as with <see cref="Strings.GetAsync(RespStrings, ReadOnlySpan{RedisKey}, CommandFlags, CancellationToken)"/>:
-    /// writing nothing succeeded.
-    /// </para>
-    /// </remarks>
     public static ValueTask<bool> SetAsync(
         this RespStrings strings,
         ReadOnlySpan<KeyValuePair<RedisKey, RedisValue>> values,
@@ -237,118 +53,6 @@ public static partial class Strings
             : strings.Context.SendAsync<bool>($"{command}{values}", flags, cancellationToken: cancellationToken);
     }
 
-    /// <summary>SET ... GET: write the value, and reply with the one it replaced.</summary>
-    /// <param name="strings">The string command group.</param>
-    /// <param name="key">The key to write.</param>
-    /// <param name="value">The value to write.</param>
-    /// <param name="expiry">When the key should expire; default for no expiration.</param>
-    /// <param name="when">The condition the write is subject to; default to write unconditionally.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <para>
-    /// The canonical form, and <c>GETSET</c> is not emitted at all - it has been deprecated in favour
-    /// of <c>SET ... GET</c> since 6.2, and unlike <c>GETSET</c> this one composes with NX/XX and with
-    /// an expiration.
-    /// </para>
-    /// <para>
-    /// <b>Operand order is the documented grammar</b>, as in
-    /// <see cref="Strings.SetAsync(RespStrings, RedisKey, RedisValue, Expiration, ValueCondition, CommandFlags, CancellationToken)"/>:
-    /// the condition, then <c>GET</c>, then the expiration. The old builder emits <c>EX n XX GET</c>,
-    /// which Redis parses and another RESP server need not.
-    /// </para>
-    /// <para>
-    /// A nil reply is ambiguous by nature - the key was absent, or the condition refused the write -
-    /// and that ambiguity is the command's, not ours. A caller who needs to tell them apart wants
-    /// <see cref="Strings.SetAsync(RespStrings, RedisKey, RedisValue, Expiration, ValueCondition, CommandFlags, CancellationToken)"/>,
-    /// whose boolean answers exactly that question.
-    /// </para>
-    /// </remarks>
-    public static ValueTask<RedisValue> SetAndGetAsync(
-        this RespStrings strings,
-        RedisKey key,
-        RedisValue value,
-        Expiration expiry = default,
-        ValueCondition when = default,
-        CommandFlags flags = CommandFlags.None,
-        CancellationToken cancellationToken = default)
-        => value.IsNull
-            ? GetDeleteAsync(strings, key, flags) // as Set: a null value removes the key, and GETDEL is the read-it-back form
-            : strings.Context.SendAsync<RedisValue>(
-                $"{RedisCommand.SET}{key}{value}{when}{RespLiterals.Get}{expiry}",
-                flags.WithRetryCategory(when.RetryCategory),
-                cancellationToken: cancellationToken);
-
-    /// <summary>
-    /// <c>SET ... GET</c> where the server has it, <c>GETSET</c> where it does not: the old
-    /// <c>StringGetSet</c> shape, and nothing more.
-    /// </summary>
-    /// <param name="strings">The string command group.</param>
-    /// <param name="key">The key to write.</param>
-    /// <param name="value">The value to write.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <para>
-    /// Internal, and deliberately not part of the group's own surface: the modern spelling is
-    /// <see cref="Strings.SetAndGetAsync(RespStrings, RedisKey, RedisValue, Expiration, ValueCondition, CommandFlags, CancellationToken)"/>,
-    /// which composes with a condition and an expiration as <c>GETSET</c> never could. This exists so
-    /// that a caller of the <b>old</b> method keeps working against a server older than 6.2, where
-    /// <c>SET ... GET</c> is a syntax error.
-    /// </para>
-    /// <para>
-    /// A null value throws, as the old method always has - it builds a key/value message, and those
-    /// assert. <c>SetAndGet</c> instead reads a null as a delete, matching <c>Set</c>; inheriting that
-    /// here would turn a call that used to fail loudly into one that silently removes the key.
-    /// </para>
-    /// </remarks>
-    /// <exception cref="ArgumentException">If <paramref name="value"/> is null.</exception>
-    internal static ValueTask<RedisValue> GetSet(
-        this RespStrings strings,
-        RedisKey key,
-        RedisValue value,
-        CommandFlags flags = CommandFlags.None,
-        CancellationToken cancellationToken = default)
-    {
-        value.AssertNotNull();
-
-        var context = strings.Context;
-        if (context.CommandMap.IsAvailable(RedisCommand.SET)
-            && context.TryGetFeatures(RedisCommand.SET, in key, flags, out var features)
-            && features.SetAndGet)
-        {
-            return context.SendAsync<RedisValue>(
-                $"{RedisCommand.SET}{key}{value}{RespLiterals.Get}",
-                flags,
-                cancellationToken: cancellationToken);
-        }
-
-        // not known to be 6.2+, so the deprecated spelling, which every server understands. "Not sure"
-        // has to mean the old one: the new one fails outright where it is missing.
-        return context.SendAsync<RedisValue>(
-            $"{RedisCommand.GETSET}{key}{value}",
-            flags,
-            cancellationToken: cancellationToken);
-    }
-
-    /// <summary>DEL/DELEX: remove a key, optionally only if it still holds what you think it does.</summary>
-    /// <param name="strings">The string command group.</param>
-    /// <param name="key">The key to remove.</param>
-    /// <param name="when">The condition the delete is subject to; default to delete unconditionally.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <para>
-    /// <see cref="ValueCondition.Exists"/> is the same request as no condition - <c>DEL</c> already
-    /// means "if it is there" - so both render <c>DEL</c>. A value or digest test needs <c>DELEX</c>,
-    /// which is the whole reason this takes a condition at all.
-    /// </para>
-    /// <para>
-    /// <see cref="ValueCondition.NotExists"/> has no meaning here and is rejected: "delete it if it is
-    /// absent" is not a request the server can be asked, and quietly treating it as
-    /// <see cref="ValueCondition.Always"/> would delete the key the caller was protecting.
-    /// </para>
-    /// </remarks>
     public static ValueTask<bool> DeleteAsync(
         this RespStrings strings,
         RedisKey key,
@@ -357,13 +61,6 @@ public static partial class Strings
         CancellationToken cancellationToken = default)
         => DeleteAsync(strings, key, when, flags, cancellationToken, nameof(DeleteAsync));
 
-    /// <inheritdoc cref="DeleteAsync(RespStrings, RedisKey, ValueCondition, CommandFlags, CancellationToken)"/>
-    /// <param name="strings">The string command group.</param>
-    /// <param name="key">The key to remove.</param>
-    /// <param name="when">The condition the delete is subject to.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request.</param>
-    /// <param name="caller">The member to name if the condition is refused.</param>
     internal static ValueTask<bool> DeleteAsync(
         this RespStrings strings,
         RedisKey key,
@@ -393,56 +90,6 @@ public static partial class Strings
         }
     }
 
-    /// <summary>INCRBY, and INCRBYFLOAT for the floating-point twin.</summary>
-    /// <param name="strings">The string command group.</param>
-    /// <param name="key">The key to increment.</param>
-    /// <param name="value">The amount to add.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <para>
-    /// <b>There is deliberately no Decrement.</b> <c>DECRBY key n</c> and <c>INCRBY key -n</c> are the
-    /// same request with the same reply, and the old surface already implements one as the other -
-    /// <c>StringDecrement</c> is a negation and a call to <c>StringIncrement</c>. Keeping the second
-    /// spelling here would buy a method whose only content is a minus sign.
-    /// </para>
-    /// <para>
-    /// <b>A step of one goes out as <c>INCR</c>, and minus one as <c>DECR</c></b>, which is what the
-    /// shipped surface emits and therefore what deployments are configured for. This was briefly written
-    /// the other way, on the grounds that the branch cost more than the four bytes it saved - which
-    /// weighed the wrong thing. The command <i>name</i> is not an encoding detail: <see cref="CommandMap"/>
-    /// can rename or outright disable <c>INCR</c> independently of <c>INCRBY</c>, ACL rules are written
-    /// per command, and so is everything reading <c>MONITOR</c> or <c>SLOWLOG</c>. Emitting the other
-    /// spelling is a behaviour change dressed as an optimisation.
-    /// </para>
-    /// <para>
-    /// A step of <b>zero</b> is left as <c>INCRBY key 0</c> rather than elided: it is a real command with
-    /// a real reply - the current value - and the caller asked for it.
-    /// </para>
-    /// </remarks>
-    public static ValueTask<long> IncrementAsync(this RespStrings strings, RedisKey key, long value = 1, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => value switch
-        {
-            1 => strings.Context.SendAsync<long>($"{RedisCommand.INCR}{key}", flags, cancellationToken: cancellationToken),
-            -1 => strings.Context.SendAsync<long>($"{RedisCommand.DECR}{key}", flags, cancellationToken: cancellationToken),
-            _ => strings.Context.SendAsync<long>($"{RedisCommand.INCRBY}{key}{value}", flags, cancellationToken: cancellationToken),
-        };
-
-    /// <inheritdoc cref="Strings.IncrementAsync(RespStrings, RedisKey, long, CommandFlags, CancellationToken)"/>
-    /// <param name="strings">The string command group.</param>
-    /// <param name="key">The key to increment.</param>
-    /// <param name="value">The amount to add.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<double> IncrementAsync(this RespStrings strings, RedisKey key, double value, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => strings.Context.SendAsync<double>(
-            $"{RedisCommand.INCRBYFLOAT}{key}{value}", flags, cancellationToken: cancellationToken);
-
-    /// <summary>
-    /// Reject a condition this command has no spelling for, reusing <c>ValueCondition</c>'s own
-    /// message so the two surfaces say the same thing.
-    /// </summary>
-    /// <typeparam name="T">The return type of the call site, which never receives a value.</typeparam>
     private static T ThrowUnsupportedCondition<T>(in ValueCondition when, string operation)
     {
         when.ThrowInvalidOperation(operation);
