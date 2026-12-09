@@ -679,26 +679,6 @@ namespace StackExchange.Redis
         }
 
         /// <summary>
-        /// Create a channel name from a <see cref="string"/>.
-        /// </summary>
-        /// <param name="key">The string to get a channel from.</param>
-        [Obsolete("It is preferable to explicitly specify a " + nameof(PatternMode) + ", or use the " + nameof(Literal) + "/" + nameof(Pattern) + " methods", error: false)]
-        public static implicit operator RedisChannel(string key)
-        {
-            // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
-            if (key is null) return default;
-            return new RedisChannel(Encoding.UTF8.GetBytes(key), s_DefaultPatternMode);
-        }
-
-        /// <summary>
-        /// Create a channel name from a <c>byte[]</c>.
-        /// </summary>
-        /// <param name="key">The byte array to get a channel from.</param>
-        [Obsolete("It is preferable to explicitly specify a " + nameof(PatternMode) + ", or use the " + nameof(Literal) + "/" + nameof(Pattern) + " methods", error: false)]
-        public static implicit operator RedisChannel(byte[]? key)
-            => key is null ? default : new RedisChannel(key, s_DefaultPatternMode);
-
-        /// <summary>
         /// Obtain the channel name as a <c>byte[]</c>.
         /// </summary>
         /// <param name="key">The channel to get a byte[] from.</param>
@@ -725,19 +705,5 @@ namespace StackExchange.Redis
                     return BitConverter.ToString(arr);
             }
         }
-
-#if DEBUG
-        // these exist *purely* to ensure that we never add them later *without*
-        // giving due consideration to the default pattern mode (UseImplicitAutoPattern)
-        // (since we don't ship them, we don't need them in release)
-        [Obsolete("Watch for " + nameof(UseImplicitAutoPattern), error: true)]
-        // ReSharper disable once UnusedMember.Local
-        // ReSharper disable once UnusedParameter.Local
-        private RedisChannel(string value) => throw new NotSupportedException();
-        [Obsolete("Watch for " + nameof(UseImplicitAutoPattern), error: true)]
-        // ReSharper disable once UnusedMember.Local
-        // ReSharper disable once UnusedParameter.Local
-        private RedisChannel(byte[]? value) => throw new NotSupportedException();
-#endif
     }
 }

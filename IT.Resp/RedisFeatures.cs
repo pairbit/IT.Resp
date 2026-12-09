@@ -267,11 +267,6 @@ namespace StackExchange.Redis
         /// </summary>
         public bool ScriptingDatabaseSafe => Version.IsAtLeast(v2_8_12);
 
-        /// <inheritdoc cref="HyperLogLogCountReplicaSafe"/>
-        [Obsolete("Starting with Redis version 5, Redis has moved to 'replica' terminology. Please use " + nameof(HyperLogLogCountReplicaSafe) + " instead, this will be removed in 4.0.", error: true)]
-        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
-        public bool HyperLogLogCountSlaveSafe => HyperLogLogCountReplicaSafe;
-
         /// <summary>
         /// Is <see href="https://redis.io/commands/pfcount/">PFCOUNT</see> available on replicas?
         /// </summary>

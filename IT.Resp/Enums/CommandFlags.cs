@@ -32,35 +32,10 @@ namespace StackExchange.Redis
         None = 0,
 
         /// <summary>
-        /// From 2.0, this flag is not used.
-        /// </summary>
-        [Obsolete("From 2.0, this flag is not used, this will be removed in 4.0.", error: true)]
-        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
-        HighPriority = 1,
-
-        /// <summary>
         /// The caller is not interested in the result; the caller will immediately receive a default-value
         /// of the expected return type (this value is not indicative of anything at the server).
         /// </summary>
         FireAndForget = 2,
-
-        // note: the two obsolete aliases below are declared *before* their replacements, deliberately; see the
-        // warning above the enum - this is what makes ToString() prefer the "replica" names over the legacy ones
-
-        /// <summary>
-        /// This operation should be performed on the replica if it is available, but will be performed on
-        /// a primary if no replicas are available. Suitable for read operations only.
-        /// </summary>
-        [Obsolete("Starting with Redis version 5, Redis has moved to 'replica' terminology. Please use " + nameof(PreferReplica) + " instead, this will be removed in 4.0.", error: true)]
-        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
-        PreferSlave = 8,
-
-        /// <summary>
-        /// This operation should only be performed on a replica. Suitable for read operations only.
-        /// </summary>
-        [Obsolete("Starting with Redis version 5, Redis has moved to 'replica' terminology. Please use " + nameof(DemandReplica) + " instead, this will be removed in 4.0.", error: true)]
-        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
-        DemandSlave = 12,
 
         /// <summary>
         /// This operation should be performed on the primary if it is available, but read operations may

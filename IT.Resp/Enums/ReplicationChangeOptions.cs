@@ -28,13 +28,6 @@ namespace StackExchange.Redis
         /// <summary>
         /// Issue a REPLICAOF to all other known nodes, making this primary of all.
         /// </summary>
-        [Obsolete("Starting with Redis version 5, Redis has moved to 'replica' terminology. Please use " + nameof(ReplicateToOtherEndpoints) + " instead, this will be removed in 4.0.", error: true)]
-        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
-        EnslaveSubordinates = 4,
-
-        /// <summary>
-        /// Issue a REPLICAOF to all other known nodes, making this primary of all.
-        /// </summary>
         ReplicateToOtherEndpoints = 4, // note ToString prefers *later* options
 
         /// <summary>

@@ -504,13 +504,6 @@ namespace StackExchange.Redis
         public bool IsMyself { get; }
 
         /// <summary>
-        /// Gets whether this node is a replica.
-        /// </summary>
-        [Obsolete("Starting with Redis version 5, Redis has moved to 'replica' terminology. Please use " + nameof(IsReplica) + " instead, this will be removed in 4.0.", error: true)]
-        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
-        public bool IsSlave => IsReplica;
-
-        /// <summary>
         /// The handshake flag is set for nodes which are currently in the process of joining the cluster.
         /// They might not be fully configured, node IDs and slot ranges are placeholder information, and endpoint details 'best guess'.
         /// </summary>

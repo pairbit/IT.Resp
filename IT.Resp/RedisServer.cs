@@ -135,16 +135,10 @@ namespace StackExchange.Redis
         public bool IsConnected
             => server.IsConnected;
 
-        bool IServer.IsSlave => IsReplica;
         public bool IsReplica => server.IsReplica;
 
         public RedisProtocol Protocol => server.Protocol ?? (multiplexer.RawConfig.TryResp3() ? RedisProtocol.Resp3 : RedisProtocol.Resp2);
 
-        bool IServer.AllowSlaveWrites
-        {
-            get => AllowReplicaWrites;
-            set => AllowReplicaWrites = value;
-        }
         public bool AllowReplicaWrites
         {
             get => server.AllowReplicaWrites;
@@ -631,8 +625,6 @@ namespace StackExchange.Redis
             return server.GetFeatures();
         }
 
-        void IServer.SlaveOf(EndPoint master, CommandFlags flags) => ReplicaOf(master, flags);
-
         public void ReplicaOf(EndPoint master, CommandFlags flags = CommandFlags.None)
         {
             if (master == server.EndPoint)
@@ -642,8 +634,6 @@ namespace StackExchange.Redis
 
             Wait(ReplicaOfCore(master, flags));
         }
-
-        Task IServer.SlaveOfAsync(EndPoint master, CommandFlags flags) => ReplicaOfAsync(master, flags);
 
         public Task ReplicaOfAsync(EndPoint? master, CommandFlags flags = CommandFlags.None)
         {
@@ -736,16 +726,8 @@ namespace StackExchange.Redis
         public Task<KeyValuePair<string, string>[][]> SentinelMastersAsync(CommandFlags flags = CommandFlags.None)
             => Context.Raw.SentinelPrimaries(flags).AsTask(asyncState, flags);
 
-        // For previous compat only
-        KeyValuePair<string, string>[][] IServer.SentinelSlaves(string serviceName, CommandFlags flags)
-            => SentinelReplicas(serviceName, flags);
-
         public KeyValuePair<string, string>[][] SentinelReplicas(string serviceName, CommandFlags flags = CommandFlags.None)
             => Wait(Context.Raw.SentinelReplicas(serviceName, Features.ReplicaCommands, flags)) ?? [];
-
-        // For previous compat only
-        Task<KeyValuePair<string, string>[][]> IServer.SentinelSlavesAsync(string serviceName, CommandFlags flags)
-            => SentinelReplicasAsync(serviceName, flags);
 
         public Task<KeyValuePair<string, string>[][]> SentinelReplicasAsync(string serviceName, CommandFlags flags = CommandFlags.None)
             => Context.Raw.SentinelReplicas(serviceName, Features.ReplicaCommands, flags).AsTask(asyncState, flags);

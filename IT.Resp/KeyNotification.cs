@@ -848,18 +848,6 @@ public readonly ref partial struct KeyNotification
     }
 
     /// <summary>
-    /// Indicates whether this notification originated from a keyspace notification, for example <c>__keyspace@4__:mykey</c> with payload <c>set</c>.
-    /// </summary>
-    [Obsolete($"Prefer {nameof(KeyNotification)}.{nameof(Kind)}", error: false)]
-    public bool IsKeySpace => _kind == KeyNotificationKind.KeySpace;
-
-    /// <summary>
-    /// Indicates whether this notification originated from a keyevent notification, for example <c>__keyevent@4__:set</c> with payload <c>mykey</c>.
-    /// </summary>
-    [Obsolete($"Prefer {nameof(KeyNotification)}.{nameof(Kind)}", error: false)]
-    public bool IsKeyEvent => _kind == KeyNotificationKind.KeyEvent;
-
-    /// <summary>
     /// Indicates whether the key associated with this notification starts with the specified prefix.
     /// </summary>
     /// <returns>This API is intended as a high-throughput filter API.</returns>

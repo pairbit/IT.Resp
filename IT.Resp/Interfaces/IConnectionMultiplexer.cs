@@ -71,13 +71,6 @@ public interface IConnectionMultiplexer : IDisposable, IAsyncDisposable
     long OperationCount { get; }
 
     /// <summary>
-    /// Gets or sets whether asynchronous operations should be invoked in a way that guarantees their original delivery order.
-    /// </summary>
-    [Obsolete("Not supported; if you require ordered pub/sub, please see " + nameof(ChannelMessageQueue), false)]
-    [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
-    bool PreserveAsyncOrder { get; set; }
-
-    /// <summary>
     /// Indicates whether any servers are connected.
     /// </summary>
     bool IsConnected { get; }
@@ -86,13 +79,6 @@ public interface IConnectionMultiplexer : IDisposable, IAsyncDisposable
     /// Indicates whether any servers are connecting.
     /// </summary>
     bool IsConnecting { get; }
-
-    /// <summary>
-    /// Should exceptions include identifiable details? (key names, additional <see cref="Exception.Data"/> annotations).
-    /// </summary>
-    [Obsolete($"Please use {nameof(ConfigurationOptions)}.{nameof(ConfigurationOptions.IncludeDetailInExceptions)} instead - this will be removed in 4.0.", error: true)]
-    [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
-    bool IncludeDetailInExceptions { get; set; }
 
     /// <summary>
     /// Limit at which to start recording unusual busy patterns (only one log will be retained at a time.

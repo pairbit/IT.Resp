@@ -458,18 +458,6 @@ namespace StackExchange.Redis
         }
 
         /// <summary>
-        /// Indicates whether the connection should be encrypted.
-        /// </summary>
-        [Obsolete("Please use .Ssl instead of .UseSsl, will be removed in 4.0.", error: true),
-         Browsable(false),
-         EditorBrowsable(EditorBrowsableState.Never)]
-        public bool UseSsl
-        {
-            get => Ssl;
-            set => Ssl = value;
-        }
-
-        /// <summary>
         /// Gets or sets whether the library should identify itself by library-name/version when possible.
         /// </summary>
         public bool SetClientLibrary
@@ -815,18 +803,6 @@ namespace StackExchange.Redis
         }
 
         /// <summary>
-        /// Use ThreadPriority.AboveNormal for SocketManager reader and writer threads (true by default).
-        /// If <see langword="false"/>, <see cref="ThreadPriority.Normal"/> will be used.
-        /// </summary>
-        [Obsolete($"This setting no longer has any effect, please use {nameof(SocketManager.SocketManagerOptions)}.{nameof(SocketManager.SocketManagerOptions.UseHighPrioritySocketThreads)} instead - this setting will be removed in 4.0.", error: true)]
-        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
-        public bool HighPrioritySocketThreads
-        {
-            get => false;
-            set { }
-        }
-
-        /// <summary>
         /// Whether exceptions include identifiable details (key names, additional .Data annotations).
         /// </summary>
         public bool IncludeDetailInExceptions
@@ -915,17 +891,6 @@ namespace StackExchange.Redis
         }
 
         /// <summary>
-        /// Specifies whether asynchronous operations should be invoked in a way that guarantees their original delivery order.
-        /// </summary>
-        [Obsolete("Not supported; if you require ordered pub/sub, please see " + nameof(ChannelMessageQueue) + " - this will be removed in 4.0.", error: true)]
-        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
-        public bool PreserveAsyncOrder
-        {
-            get => false;
-            set { }
-        }
-
-        /// <summary>
         /// Type of proxy to use (if any); for example <see cref="Proxy.Twemproxy"/>.
         /// </summary>
         public Proxy Proxy
@@ -963,31 +928,9 @@ namespace StackExchange.Redis
         }
 
         /// <summary>
-        /// Specifies the time in milliseconds that the system should allow for responses before concluding that the socket is unhealthy.
-        /// </summary>
-        [Obsolete("This setting no longer has any effect, and should not be used - will be removed in 4.0.", error: true)]
-        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
-        public int ResponseTimeout
-        {
-            get => 0;
-            set { }
-        }
-
-        /// <summary>
         /// The service name used to resolve a service via sentinel.
         /// </summary>
         public string? ServiceName { get; set; }
-
-        /// <summary>
-        /// Gets or sets the SocketManager instance to be used with these options.
-        /// If this is null a shared cross-multiplexer <see cref="SocketManager"/> is used.
-        /// </summary>
-        /// <remarks>
-        /// This is only used when a <see cref="ConnectionMultiplexer"/> is created.
-        /// Modifying it afterwards will have no effect on already-created multiplexers.
-        /// </remarks>
-        [Obsolete("SocketManager is no longer used by StackExchange.Redis")]
-        public SocketManager? SocketManager { get; set; }
 
 #if NET
 
@@ -1072,18 +1015,6 @@ namespace StackExchange.Redis
         {
             get => tieBreaker ?? Defaults.TieBreaker;
             set => tieBreaker = value;
-        }
-
-        /// <summary>
-        /// The size of the output buffer to use.
-        /// </summary>
-        [Obsolete("This setting no longer has any effect, and should not be used - will be removed in 4.0.", error: true)]
-        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
-        public int WriteBuffer
-        {
-            get => 0;
-            // ReSharper disable once ValueParameterNotUsed
-            set { }
         }
 
         internal LocalCertificateSelectionCallback? CertificateSelectionCallback
@@ -1199,9 +1130,6 @@ namespace StackExchange.Redis
             CertificateSelectionCallback = CertificateSelectionCallback,
             ConnectionAttemptCompletedHandler = ConnectionAttemptCompletedHandler,
             ChannelPrefix = ChannelPrefix.Clone(),
-#pragma warning disable CS0618 // Type or member is obsolete
-            SocketManager = SocketManager,
-#pragma warning restore CS0618 // Type or member is obsolete
             connectRetry = connectRetry,
             configCheckSeconds = configCheckSeconds,
             topologyRefreshSeconds = topologyRefreshSeconds,
@@ -1435,9 +1363,6 @@ namespace StackExchange.Redis
             BeforeSocketConnect = null;
             ChannelPrefix = default;
             LibraryName = null;
-#pragma warning disable CS0618 // Type or member is obsolete
-            SocketManager = null;
-#pragma warning restore CS0618 // Type or member is obsolete
 #if NET
             SslClientAuthenticationOptions = null;
 #endif

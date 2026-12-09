@@ -12,12 +12,6 @@ namespace StackExchange.Redis
     /// </summary>
     public abstract class RedisResult
     {
-        /// <summary>
-        /// Do not use.
-        /// </summary>
-        [Obsolete("Please specify a result type", true)] // retained purely for binary compat
-        public RedisResult() : this(default) { }
-
         internal RedisResult(ResultType resultType) => Resp3Type = resultType;
 
         /// <summary>

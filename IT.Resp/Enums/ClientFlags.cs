@@ -89,21 +89,7 @@ namespace StackExchange.Redis
         /// <summary>
         /// The client is a replica in MONITOR mode.
         /// </summary>
-        [Obsolete("Starting with Redis version 5, Redis has moved to 'replica' terminology. Please use " + nameof(ReplicaMonitor) + " instead, this will be removed in 4.0.", error: true)]
-        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
-        SlaveMonitor = 1,
-
-        /// <summary>
-        /// The client is a replica in MONITOR mode.
-        /// </summary>
         ReplicaMonitor = 1, // as an implementation detail, note that enum.ToString on [Flags] prefers *later* options when naming Flags
-
-        /// <summary>
-        /// The client is a normal replica server.
-        /// </summary>
-        [Obsolete("Starting with Redis version 5, Redis has moved to 'replica' terminology. Please use " + nameof(Replica) + " instead, this will be removed in 4.0.", error: true)]
-        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
-        Slave = 2,
 
         /// <summary>
         /// The client is a normal replica server.
