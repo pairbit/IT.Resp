@@ -292,20 +292,5 @@ namespace StackExchange.Redis
         /// <typeparam name="T">The element type.</typeparam>
         private static T[] Required<T>(T[] values, string name)
             => values ?? throw new ArgumentNullException(name);
-
-        /// <inheritdoc/>
-        public bool LockTake(RedisKey key, RedisValue value, TimeSpan expiry, CommandFlags flags = CommandFlags.None)
-            => Wait(TakeLock(Blocking, key, value, expiry, flags));
-
-        /// <inheritdoc/>
-        public Task<bool> LockTakeAsync(RedisKey key, RedisValue value, TimeSpan expiry, CommandFlags flags = CommandFlags.None)
-            => TakeLock(_inner, key, value, expiry, flags).AsTask(AsyncState, flags);
-
-        private ValueTask<bool> TakeLock(RespDatabaseContext context, RedisKey key, RedisValue value, TimeSpan expiry, CommandFlags flags)
-        {
-            // a null token would make the lock unreleasable: SET would delete the key instead of taking it
-            if (value.IsNull) throw new ArgumentNullException(nameof(value));
-            return context.Strings.SetAsync(key, value, new Expiration(expiry), ValueCondition.NotExists, flags);
-        }
     }
 }
