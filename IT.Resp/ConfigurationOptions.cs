@@ -31,7 +31,6 @@ namespace StackExchange.Redis
     ///     <item><see cref="CommandMap"/></item>
     ///     <item><see cref="ConfigurationChannel"/></item>
     ///     <item><see cref="EndPoints"/></item>
-    ///     <item><see cref="SocketManager"/></item>
     /// </list>
     /// </remarks>
     public sealed class ConfigurationOptions : ICloneable

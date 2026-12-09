@@ -40,13 +40,6 @@ namespace StackExchange.Redis
         /// </summary>
         Array = 5,
 
-        /// <summary>
-        /// Multi-bulk replies represent complex results such as arrays.
-        /// </summary>
-        [Obsolete("Please use " + nameof(Array))]
-        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
-        MultiBulk = 5,
-
         // RESP3: https://github.com/redis/redis-specifications/blob/master/protocol/RESP3.md
 
         // note: we will arrange the values such as the last 3 bits are the RESP2 equivalent,
