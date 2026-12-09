@@ -35,16 +35,6 @@ namespace StackExchange.Redis
         bool KeyCopy(RedisKey sourceKey, RedisKey destinationKey, int destinationDatabase = -1, bool replace = false, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
-        /// Serialize the value stored at key in a Redis-specific format and return it to the user.
-        /// The returned value can be synthesized back into a Redis key using the RESTORE command.
-        /// </summary>
-        /// <param name="key">The key to dump.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The serialized value.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/dump"/></remarks>
-        byte[]? KeyDump(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// Returns if key exists.
         /// </summary>
         /// <param name="key">The key to check.</param>

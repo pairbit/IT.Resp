@@ -113,26 +113,6 @@
         };
 
         /// <inheritdoc/>
-        /// <remarks>
-        /// The one place this group copies: the old signature promises a <c>byte[]</c> the caller owns,
-        /// where the surface hands out a lease that can share. For <c>DUMP</c> the payload is the whole
-        /// value, so this is a real copy - which is a reason to prefer <c>Keys.Dump</c> in new code, and
-        /// the reason that method documents the choice.
-        /// </remarks>
-        public byte[]? KeyDump(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => Wait(KeyDumpAsyncCore(Blocking, key, flags));
-
-        /// <inheritdoc cref="KeyDump"/>
-        public Task<byte[]?> KeyDumpAsync(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => KeyDumpAsyncCore(_inner, key, flags).AsTask(AsyncState, flags);
-
-        private async ValueTask<byte[]?> KeyDumpAsyncCore(RespDatabaseContext context, RedisKey key, CommandFlags flags)
-        {
-            using var lease = await context.Keys.DumpAsync(key, flags).ForAwait();
-            return lease?.ToArray();
-        }
-
-        /// <inheritdoc/>
         public bool KeyExpire(RedisKey key, TimeSpan? expiry, CommandFlags flags)
             => KeyExpire(key, expiry, ExpireWhen.Always, flags);
 

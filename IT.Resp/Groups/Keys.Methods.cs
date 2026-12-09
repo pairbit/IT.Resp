@@ -276,10 +276,6 @@ public static partial class Keys
         => keys.Context.SendAsync<bool>(
             $"{RedisCommand.MOVE}{key}{database}", flags, cancellationToken: cancellationToken);
 
-    public static ValueTask<ReadOnlyLease<byte>?> DumpAsync(this RespKeys keys, RedisKey key, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => keys.Context.SendAsync<ReadOnlyLease<byte>?>(
-            $"{RedisCommand.DUMP}{key}", flags, cancellationToken: cancellationToken);
-
     /// <remarks>
     /// As the hash group's selector, over the un-prefixed commands. The same rejection applies:
     /// <c>KEEPTTL</c> and <c>PERSIST</c> are not deadlines, and <c>PERSIST</c> is its own command.

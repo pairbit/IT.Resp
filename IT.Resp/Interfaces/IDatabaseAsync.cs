@@ -27,9 +27,6 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="IDatabase.KeyCopy(RedisKey, RedisKey, int, bool, CommandFlags)"/>
         Task<bool> KeyCopyAsync(RedisKey sourceKey, RedisKey destinationKey, int destinationDatabase = -1, bool replace = false, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="IDatabase.KeyDump(RedisKey, CommandFlags)"/>
-        Task<byte[]?> KeyDumpAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
-
         /// <inheritdoc cref="IDatabase.KeyExists(RedisKey, CommandFlags)"/>
         Task<bool> KeyExistsAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
 
