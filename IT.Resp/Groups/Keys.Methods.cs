@@ -14,50 +14,9 @@ namespace StackExchange.Redis;
 /// </remarks>
 public static partial class Keys
 {
-    /// <summary>DEL: remove a key, reporting whether it was there.</summary>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="key">The key to remove.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
     public static ValueTask<bool> DeleteAsync(this RespKeys keys, RedisKey key, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
         => keys.Context.SendAsync<bool>(
             $"{RedisCommand.DEL}{key}", flags, cancellationToken: cancellationToken);
-
-    /// <summary>DEL with several keys; the reply is how many existed.</summary>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="targets">The keys to remove.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<long> DeleteAsync(this RespKeys keys, ReadOnlySpan<RedisKey> targets, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => targets.IsEmpty
-            ? new ValueTask<long>(0L)
-            : keys.Context.SendAsync<long>(
-                $"{RedisCommand.DEL}{targets}", flags, cancellationToken: cancellationToken);
-
-    /// <summary>UNLINK: as <c>DEL</c>, but the reclaim happens on another thread.</summary>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="key">The key to remove.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// A separate method rather than a flag on <c>Delete</c>: the difference is visible to the server
-    /// operator rather than to the caller, and hiding it behind an option would make the choice
-    /// invisible at the call site, which is where it is made.
-    /// </remarks>
-    public static ValueTask<bool> UnlinkAsync(this RespKeys keys, RedisKey key, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => keys.Context.SendAsync<bool>(
-            $"{RedisCommand.UNLINK}{key}", flags, cancellationToken: cancellationToken);
-
-    /// <inheritdoc cref="Keys.UnlinkAsync(RespKeys, RedisKey, CommandFlags, CancellationToken)"/>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="targets">The keys to remove.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<long> UnlinkAsync(this RespKeys keys, ReadOnlySpan<RedisKey> targets, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => targets.IsEmpty
-            ? new ValueTask<long>(0L)
-            : keys.Context.SendAsync<long>(
-                $"{RedisCommand.UNLINK}{targets}", flags, cancellationToken: cancellationToken);
 
     /// <summary>EXISTS.</summary>
     /// <param name="keys">The key command group.</param>

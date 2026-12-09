@@ -62,34 +62,6 @@ namespace StackExchange.Redis
         bool KeyCopy(RedisKey sourceKey, RedisKey destinationKey, int destinationDatabase = -1, bool replace = false, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
-        /// Removes the specified key. A key is ignored if it does not exist.
-        /// If UNLINK is available (Redis 4.0+), it will be used.
-        /// </summary>
-        /// <param name="key">The key to delete.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if the key was removed.</returns>
-        /// <remarks>
-        /// See
-        /// <seealso href="https://redis.io/commands/del"/> and
-        /// <seealso href="https://redis.io/commands/unlink"/>.
-        /// </remarks>
-        bool KeyDelete(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Removes the specified keys. A key is ignored if it does not exist.
-        /// If UNLINK is available (Redis 4.0+), it will be used.
-        /// </summary>
-        /// <param name="keys">The keys to delete.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The number of keys that were removed.</returns>
-        /// <remarks>
-        /// See
-        /// <seealso href="https://redis.io/commands/del"/>,
-        /// <seealso href="https://redis.io/commands/unlink"/>.
-        /// </remarks>
-        long KeyDelete(RedisKey[] keys, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// Serialize the value stored at key in a Redis-specific format and return it to the user.
         /// The returned value can be synthesized back into a Redis key using the RESTORE command.
         /// </summary>
