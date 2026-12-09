@@ -217,9 +217,6 @@ namespace StackExchange.Redis.Protocol
             /// <summary>A boolean element; unlike the top-level handler, nil is not "no" here.</summary>
             internal static readonly RespReader.Projection<bool> Boolean = static (ref r) => r.ReadBoolean();
 
-            /// <summary>A per-key outcome from the <c>EXPIRE</c> family.</summary>
-            internal static readonly RespReader.Projection<ExpireResult> Expire = static (ref r) => (ExpireResult)r.ReadInt64();
-
             /// <summary>A per-key outcome from <c>PERSIST</c>.</summary>
             internal static readonly RespReader.Projection<PersistResult> Persist = static (ref r) => (PersistResult)r.ReadInt64();
 
@@ -517,8 +514,6 @@ namespace StackExchange.Redis.Protocol
         private sealed class DefaultHandlers :
             IRespHandler<ReadOnlyLease<RespValue>>,
             IRespPayloadHandler<ReadOnlyLease<RespValue>>,
-            IRespHandler<ExpireResult[]>,
-            IRespHandler<ReadOnlyLease<ExpireResult>>,
             IRespHandler<Lease<byte>?>,
             IRespHandler<Lease<long?>>,
             IRespHandler<PersistResult[]>,
@@ -626,9 +621,6 @@ namespace StackExchange.Redis.Protocol
 
             ReadOnlyLease<bool> IRespHandler<ReadOnlyLease<bool>>.Parse(ref RespReader reader)
                 => ReadScalarLease(ref reader, Elements.Boolean);
-
-            ReadOnlyLease<ExpireResult> IRespHandler<ReadOnlyLease<ExpireResult>>.Parse(ref RespReader reader)
-                => ReadScalarLease(ref reader, Elements.Expire);
 
             ReadOnlyLease<PersistResult> IRespHandler<ReadOnlyLease<PersistResult>>.Parse(ref RespReader reader)
                 => ReadScalarLease(ref reader, Elements.Persist);
@@ -790,11 +782,6 @@ namespace StackExchange.Redis.Protocol
                 return reader.ReadPastArray(Elements.Int64, scalar: true) ?? Array.Empty<long>();
             }
 
-            ExpireResult[] IRespHandler<ExpireResult[]>.Parse(ref RespReader reader)
-            {
-                return reader.ReadPastArray(Elements.Expire, scalar: true) ?? Array.Empty<ExpireResult>();
-            }
-
             double? IRespHandler<double?>.Parse(ref RespReader reader)
             {
                 return reader.IsNull ? null : reader.ReadDouble();
@@ -830,7 +817,6 @@ namespace StackExchange.Redis.Protocol
         private static readonly IRespHandler<ValueCondition?> s_digest = DefaultHandlers.Instance;
         private static readonly IRespHandler<Lease<long?>> s_nullableInt64Lease = DefaultHandlers.Instance;
         private static readonly IRespHandler<long[]> s_int64Array = DefaultHandlers.Instance;
-        private static readonly IRespHandler<ExpireResult[]> s_expireResults = DefaultHandlers.Instance;
         private static readonly IRespHandler<PersistResult[]> s_persistResults = DefaultHandlers.Instance;
         private static readonly IRespHandler<bool[]> s_booleans = DefaultHandlers.Instance;
         private static readonly IRespHandler<double?> s_nullableDouble = DefaultHandlers.Instance;
