@@ -348,29 +348,6 @@ public static partial class Keys
             flags.NeverCached(),
             cancellationToken: cancellationToken);
 
-    /// <summary>OBJECT IDLETIME; how long since the key was accessed, or <c>null</c> if it is gone.</summary>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="key">The key to inspect.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <para>
-    /// <b>Never cached</b>, for the same reason as <c>PTTL</c>: it changes with the clock, so a cached
-    /// answer is wrong the moment after it is stored and nothing will ever say so.
-    /// </para>
-    /// <para>
-    /// <b>Seconds, not milliseconds</b>, which is why this names its handler instead of taking the
-    /// default for <see cref="TimeSpan"/>. The default reads milliseconds because <c>PTTL</c> does, and
-    /// the two are indistinguishable at the call site - a plausible answer, wrong by a thousand.
-    /// </para>
-    /// </remarks>
-    public static ValueTask<TimeSpan?> IdleTimeAsync(this RespKeys keys, RedisKey key, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => keys.Context.SendAsync(
-            $"{RedisCommand.OBJECT}{RespLiterals.IdleTime}{key}",
-            flags.NeverCached(),
-            RespHandlers.TimeSpanFromSeconds,
-            cancellationToken: cancellationToken);
-
     /// <remarks>
     /// As the hash group's selector, over the un-prefixed commands. The same rejection applies:
     /// <c>KEEPTTL</c> and <c>PERSIST</c> are not deadlines, and <c>PERSIST</c> is its own command.

@@ -59,9 +59,6 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="IDatabase.KeyFrequency(RedisKey, CommandFlags)"/>
         Task<long?> KeyFrequencyAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="IDatabase.KeyIdleTime(RedisKey, CommandFlags)"/>
-        Task<TimeSpan?> KeyIdleTimeAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
-
         /// <inheritdoc cref="IDatabase.KeyMove(RedisKey, int, CommandFlags)"/>
         Task<bool> KeyMoveAsync(RedisKey key, int database, CommandFlags flags = CommandFlags.None);
 

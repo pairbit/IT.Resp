@@ -200,13 +200,5 @@
         /// <inheritdoc/>
         public Task<long?> KeyFrequencyAsync(RedisKey key, CommandFlags flags = CommandFlags.None)
             => _inner.Keys.FrequencyAsync(key, flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
-        public TimeSpan? KeyIdleTime(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Keys.IdleTimeAsync(key, flags));
-
-        /// <inheritdoc/>
-        public Task<TimeSpan?> KeyIdleTimeAsync(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => _inner.Keys.IdleTimeAsync(key, flags).AsTask(AsyncState, flags);
     }
 }
