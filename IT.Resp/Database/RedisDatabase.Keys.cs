@@ -1,21 +1,5 @@
 ﻿namespace StackExchange.Redis
 {
-    /// <content>
-    /// The key commands, where they have moved to the RESP context surface.
-    /// </content>
-    /// <remarks>
-    /// <para>
-    /// The <see cref="IDatabase"/> spelling of <c>RespSurface.Keys.cs</c>; see
-    /// <c>RedisDatabase.Strings.cs</c> for why the two halves live in matching files.
-    /// </para>
-    /// <para>
-    /// <b>One adapter here is not a pass-through.</b> The old <c>KeyExpire</c> overloads take a nullable
-    /// deadline where <see langword="null"/> means "remove the expiry" - so a null routes to <c>PERSIST</c>,
-    /// a different command with a different reply. The new surface refuses to accept
-    /// <see cref="Expiration.Persist"/> as an expiry precisely so that choice has to be made in the open,
-    /// and this is where the old signature makes it.
-    /// </para>
-    /// </remarks>
     internal partial class RedisDatabase
     {
         /// <inheritdoc/>
@@ -25,14 +9,6 @@
         /// <inheritdoc/>
         public Task<bool> KeyPersistAsync(RedisKey key, CommandFlags flags = CommandFlags.None)
             => _inner.Keys.PersistAsync(key, flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
-        public DateTime? KeyExpireTime(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Keys.ExpireTimeAsync(key, flags));
-
-        /// <inheritdoc/>
-        public Task<DateTime?> KeyExpireTimeAsync(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => _inner.Keys.ExpireTimeAsync(key, flags).AsTask(AsyncState, flags);
 
         /// <inheritdoc/>
         public bool KeyExpire(RedisKey key, TimeSpan? expiry, CommandFlags flags)

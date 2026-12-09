@@ -20,8 +20,6 @@ namespace StackExchange.Redis
 
         bool KeyExpire(RedisKey key, DateTime? expiry, ExpireWhen when = ExpireWhen.Always, CommandFlags flags = CommandFlags.None);
 
-        DateTime? KeyExpireTime(RedisKey key, CommandFlags flags = CommandFlags.None);
-
         bool KeyPersist(RedisKey key, CommandFlags flags = CommandFlags.None);
 
         long Publish(RedisChannel channel, RedisValue message, CommandFlags flags = CommandFlags.None);

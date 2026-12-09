@@ -30,9 +30,6 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="IDatabase.KeyExpire(RedisKey, DateTime?, ExpireWhen, CommandFlags)"/>
         Task<bool> KeyExpireAsync(RedisKey key, DateTime? expiry, ExpireWhen when = ExpireWhen.Always, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="IDatabase.KeyExpireTime(RedisKey, CommandFlags)"/>
-        Task<DateTime?> KeyExpireTimeAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
-
         /// <inheritdoc cref="IDatabase.KeyPersist(RedisKey, CommandFlags)"/>
         Task<bool> KeyPersistAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
 
