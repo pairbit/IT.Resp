@@ -1,9 +1,5 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Diagnostics.CodeAnalysis;
+﻿using System.ComponentModel;
 using System.Net;
-using RESPite;
 
 // ReSharper disable once CheckNamespace
 namespace StackExchange.Redis
@@ -17,29 +13,6 @@ namespace StackExchange.Redis
         /// The numeric identifier of this database.
         /// </summary>
         new int Database { get; }
-
-        /// <summary>
-        /// Atomically transfer a key from a source Redis instance to a destination Redis instance.
-        /// On success the key is deleted from the original instance by default, and is guaranteed to exist in the target instance.
-        /// </summary>
-        /// <param name="key">The key to migrate.</param>
-        /// <param name="toServer">The server to migrate the key to.</param>
-        /// <param name="toDatabase">The database to migrate the key to.</param>
-        /// <param name="timeoutMilliseconds">The timeout to use for the transfer.</param>
-        /// <param name="migrateOptions">The options to use for this migration.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <remarks><seealso href="https://redis.io/commands/migrate"/></remarks>
-        void KeyMigrate(RedisKey key, EndPoint toServer, int toDatabase = 0, int timeoutMilliseconds = 0, MigrateOptions migrateOptions = MigrateOptions.None, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Returns the raw DEBUG OBJECT output for a key.
-        /// This command is not fully documented and should be avoided unless you have good reason, and then avoided anyway.
-        /// </summary>
-        /// <param name="key">The key to debug.</param>
-        /// <param name="flags">The flags to use for this migration.</param>
-        /// <returns>The raw output from DEBUG OBJECT.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/debug-object"/></remarks>
-        RedisValue DebugObject(RedisKey key, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
         /// Indicate exactly which redis server we are talking to.
@@ -270,17 +243,6 @@ namespace StackExchange.Redis
         /// <seealso href="https://redis.io/commands/renamenx"/>.
         /// </remarks>
         bool KeyRename(RedisKey key, RedisKey newKey, When when = When.Always, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Create a key associated with a value that is obtained by deserializing the provided serialized value (obtained via DUMP).
-        /// If <paramref name="expiry"/> is 0 the key is created without any expire, otherwise the specified expire time (in milliseconds) is set.
-        /// </summary>
-        /// <param name="key">The key to restore.</param>
-        /// <param name="value">The value of the key.</param>
-        /// <param name="expiry">The expiry to set.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <remarks><seealso href="https://redis.io/commands/restore"/></remarks>
-        void KeyRestore(RedisKey key, byte[] value, TimeSpan? expiry = null, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
         /// Returns the remaining time to live of a key that has a timeout.
