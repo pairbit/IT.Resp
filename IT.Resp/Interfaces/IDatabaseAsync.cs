@@ -403,9 +403,6 @@ namespace StackExchange.Redis
         /// t<inheritdoc cref="IDatabase.StringLongestCommonSubsequenceLength(RedisKey, RedisKey, CommandFlags)"/>
         Task<long> StringLongestCommonSubsequenceLengthAsync(RedisKey first, RedisKey second, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="IDatabase.StringLongestCommonSubsequenceWithMatches(RedisKey, RedisKey, long, CommandFlags)"/>
-        Task<LCSMatchResult> StringLongestCommonSubsequenceWithMatchesAsync(RedisKey first, RedisKey second, long minLength = 0, CommandFlags flags = CommandFlags.None);
-
         /// <inheritdoc cref="StringSetAsync(RedisKey, RedisValue, TimeSpan?, bool, When, CommandFlags)"/>
         [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
         Task<bool> StringSetAsync(RedisKey key, RedisValue value, TimeSpan? expiry, When when);

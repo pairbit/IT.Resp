@@ -301,14 +301,6 @@ namespace StackExchange.Redis
         public Task<long> StringLongestCommonSubsequenceLengthAsync(RedisKey first, RedisKey second, CommandFlags flags = CommandFlags.None)
             => _inner.Strings.LongestCommonSubsequenceLengthAsync(first, second, flags).AsTask(AsyncState, flags);
 
-        /// <inheritdoc/>
-        public LCSMatchResult StringLongestCommonSubsequenceWithMatches(RedisKey first, RedisKey second, long minLength = 0, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Strings.LongestCommonSubsequenceWithMatchesAsync(first, second, minLength, flags));
-
-        /// <inheritdoc/>
-        public Task<LCSMatchResult> StringLongestCommonSubsequenceWithMatchesAsync(RedisKey first, RedisKey second, long minLength = 0, CommandFlags flags = CommandFlags.None)
-            => _inner.Strings.LongestCommonSubsequenceWithMatchesAsync(first, second, minLength, flags).AsTask(AsyncState, flags);
-
         /// <summary>
         /// The old surface throws on a null array where a span would quietly be empty; keep throwing,
         /// because "you passed null" and "you passed nothing" are different mistakes.

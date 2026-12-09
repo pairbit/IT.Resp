@@ -695,26 +695,6 @@ public static partial class Strings
         => strings.Context.SendAsync<long>(
             $"{RedisCommand.LCS}{first}{second}{RespLiterals.Len}", flags, cancellationToken: cancellationToken);
 
-    /// <summary>LCS ... IDX: where the matches are, rather than what they contain.</summary>
-    /// <param name="strings">The string command group.</param>
-    /// <param name="first">The first key.</param>
-    /// <param name="second">The second key.</param>
-    /// <param name="minLength">Matches shorter than this are not reported.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<LCSMatchResult> LongestCommonSubsequenceWithMatchesAsync(
-        this RespStrings strings,
-        RedisKey first,
-        RedisKey second,
-        long minLength = 0,
-        CommandFlags flags = CommandFlags.None,
-        CancellationToken cancellationToken = default)
-        => strings.Context.SendAsync(
-            $"{RedisCommand.LCS}{first}{second}{RespLiterals.Idx}{RespLiterals.MinMatchLen}{minLength}{RespLiterals.WithMatchLen}",
-            flags,
-            RespHandlers.Inbuilt<LCSMatchResult>.Require(),
-            cancellationToken: cancellationToken);
-
     /// <summary>
     /// Reject a condition this command has no spelling for, reusing <c>ValueCondition</c>'s own
     /// message so the two surfaces say the same thing.

@@ -519,7 +519,6 @@ namespace StackExchange.Redis.Protocol
             IRespPayloadHandler<ReadOnlyLease<RespValue>>,
             IRespHandler<ExpireResult[]>,
             IRespHandler<ReadOnlyLease<ExpireResult>>,
-            IRespHandler<LCSMatchResult>,
             IRespHandler<Lease<byte>?>,
             IRespHandler<Lease<long?>>,
             IRespHandler<PersistResult[]>,
@@ -767,13 +766,6 @@ namespace StackExchange.Redis.Protocol
                     : throw new RespException("Unexpected DIGEST reply.");
             }
 
-            LCSMatchResult IRespHandler<LCSMatchResult>.Parse(ref RespReader reader)
-            {
-                return LCSMatchResult.TryRead(ref reader, out var result)
-                    ? result
-                    : throw new RespException("Unexpected LCS IDX reply.");
-            }
-
             StringIncrementResult<long> IRespHandler<StringIncrementResult<long>>.Parse(ref RespReader reader)
             {
                 // [value, applied-increment]; under a bound the second is not the one that was asked for
@@ -871,7 +863,6 @@ namespace StackExchange.Redis.Protocol
 
         // ---- one-command shapes; reachable through Inbuilt<T>, deliberately not named above ----
         private static readonly IRespHandler<ValueCondition?> s_digest = DefaultHandlers.Instance;
-        private static readonly IRespHandler<LCSMatchResult> s_lcsMatch = DefaultHandlers.Instance;
         private static readonly IRespHandler<StringIncrementResult<long>> s_incrementInt64 = DefaultHandlers.Instance;
         private static readonly IRespHandler<StringIncrementResult<double>> s_incrementDouble = DefaultHandlers.Instance;
         private static readonly IRespHandler<Lease<long?>> s_nullableInt64Lease = DefaultHandlers.Instance;
