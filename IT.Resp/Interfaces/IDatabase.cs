@@ -275,14 +275,6 @@ namespace StackExchange.Redis
         bool KeyPersist(RedisKey key, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
-        /// Return a random key from the currently selected database.
-        /// </summary>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The random key, or <see cref="RedisKey.Null"/> when the database is empty.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/randomkey"/></remarks>
-        RedisKey KeyRandom(CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// Returns the reference count of the object stored at <paramref name="key"/>.
         /// </summary>
         /// <param name="key">The key to get a reference count for.</param>

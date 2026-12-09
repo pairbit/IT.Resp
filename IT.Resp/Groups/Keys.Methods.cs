@@ -280,30 +280,6 @@ public static partial class Keys
     internal static ValueTask<RedisKey[]> MatchingArray(this RespKeys keys, RedisValue pattern, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
         => keys.Context.SendAsync($"{RedisCommand.KEYS}{pattern}", flags, RespHandlers.KeyArray, cancellationToken);
 
-    /// <summary>RANDOMKEY.</summary>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <b>Never cached</b>, for both available reasons at once: the answer is meant to differ each time,
-    /// and the command names no key, so nothing could ever invalidate an entry for it. Either one alone
-    /// would be enough.
-    /// </remarks>
-    /// <exception cref="NotSupportedException">The context has a key prefix in force.</exception>
-    public static ValueTask<RedisKey> RandomAsync(this RespKeys keys, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-    {
-        // RANDOMKEY samples the WHOLE keyspace: a prefixed context cannot restrict it to its own keys,
-        // and the result comes back un-prefixed, so there is no honest answer to give. The old
-        // KeyPrefixedDatabase refused this the same way.
-        if (!keys.Context.KeyPrefixSpan.IsEmpty)
-        {
-            throw new NotSupportedException("RANDOMKEY is not supported when a key prefix is in force: it samples the entire keyspace, not the prefixed one.");
-        }
-
-        return keys.Context.SendAsync<RedisKey>(
-            $"{RedisCommand.RANDOMKEY}", flags.NeverCached(), cancellationToken: cancellationToken);
-    }
-
     /// <summary>COPY.</summary>
     /// <param name="keys">The key command group.</param>
     /// <param name="source">The key to copy from.</param>

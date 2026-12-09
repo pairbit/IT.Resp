@@ -80,9 +80,6 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="IDatabase.KeyPersist(RedisKey, CommandFlags)"/>
         Task<bool> KeyPersistAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="IDatabase.KeyRandom(CommandFlags)"/>
-        Task<RedisKey> KeyRandomAsync(CommandFlags flags = CommandFlags.None);
-
         /// <inheritdoc cref="IDatabase.KeyRefCount(RedisKey, CommandFlags)"/>
         Task<long?> KeyRefCountAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
 

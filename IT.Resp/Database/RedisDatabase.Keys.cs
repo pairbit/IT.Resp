@@ -95,14 +95,6 @@ namespace StackExchange.Redis
             => _inner.Keys.TouchAsync(Required(keys, nameof(keys)), flags).AsTask(AsyncState, flags);
 
         /// <inheritdoc/>
-        public RedisKey KeyRandom(CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Keys.RandomAsync(flags));
-
-        /// <inheritdoc/>
-        public Task<RedisKey> KeyRandomAsync(CommandFlags flags = CommandFlags.None)
-            => _inner.Keys.RandomAsync(flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
         public bool KeyRename(RedisKey key, RedisKey newKey, When when = When.Always, CommandFlags flags = CommandFlags.None)
             => Wait(Blocking.Keys.RenameAsync(key, newKey, when, flags));
 
