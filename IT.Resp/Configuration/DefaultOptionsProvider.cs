@@ -22,23 +22,9 @@ namespace StackExchange.Redis.Configuration
     public class DefaultOptionsProvider
     {
         /// <summary>
-        /// The known providers to match against (built into the library) - the default set.
-        /// If none of these match, <see cref="DefaultOptionsProvider"/> is used.
-        /// </summary>
-        private static readonly List<DefaultOptionsProvider> BuiltInProviders = new()
-        {
-            new AzureOptionsProvider(),
-            new AzureManagedRedisOptionsProvider(),
-            new RedisCloudOptionsProvider(),
-
-            // matches nothing, so its position is irrelevant; it is here to be resolvable by name
-            new RedisEnterpriseOptionsProvider(),
-        };
-
-        /// <summary>
         /// The current list of providers to match (potentially modified from defaults via <see cref="AddProvider(DefaultOptionsProvider)"/>.
         /// </summary>
-        private static LinkedList<DefaultOptionsProvider> KnownProviders { get; set; } = new(BuiltInProviders);
+        private static LinkedList<DefaultOptionsProvider> KnownProviders { get; set; } = new();
 
         /// <summary>
         /// Adds a provider to match endpoints against. The last provider added has the highest priority.
