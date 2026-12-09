@@ -371,9 +371,6 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="IDatabase.StringGetDelete(RedisKey, CommandFlags)"/>
         Task<RedisValue> StringGetDeleteAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="IDatabase.StringGetWithExpiry(RedisKey, CommandFlags)"/>
-        Task<RedisValueWithExpiry> StringGetWithExpiryAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
-
         /// <inheritdoc cref="IDatabase.StringIncrement(RedisKey, long, CommandFlags)"/>
         Task<long> StringIncrementAsync(RedisKey key, long value = 1, CommandFlags flags = CommandFlags.None);
 

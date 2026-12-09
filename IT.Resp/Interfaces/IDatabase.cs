@@ -1573,17 +1573,6 @@ namespace StackExchange.Redis
         RedisValue StringGetDelete(RedisKey key, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
-        /// Get the value of key.
-        /// If the key does not exist the special value <see langword="default"/> is returned.
-        /// An error is returned if the value stored at key is not a string, because GET only handles string values.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The value of key and its expiry, or <see langword="default"/> when key does not exist.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/get"/></remarks>
-        RedisValueWithExpiry StringGetWithExpiry(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// Increments the number stored at key by increment.
         /// If the key does not exist, it is set to 0 before performing the operation.
         /// An error is returned if the key contains a value of the wrong type or contains a string that is not representable as integer.

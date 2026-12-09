@@ -91,34 +91,6 @@ internal static partial class RespParsers
             ? reader.ReadPastArray(static (ref RespReader r) => r.ReadRedisValue(), scalar: true)!
             : [];
 
-    /// <inheritdoc cref="ParseStreamEntryValues(ref RespReader, bool)"/>
-    internal static NameValueEntry[] ParseStreamEntryValues(ref RespReader reader, RedisProtocol protocol)
-        => ParseStreamEntryValues(ref reader, AllowJaggedStreamFields(protocol));
-
-    /// <summary>Read a stream entry's name/value fields.</summary>
-    /// <param name="reader">The reader, positioned on the field list.</param>
-    /// <param name="allowJaggedFields">Whether the fields may arrive as nested pairs.</param>
-    internal static NameValueEntry[] ParseStreamEntryValues(ref RespReader reader, bool allowJaggedFields)
-    {
-        if (!reader.IsAggregate || reader.IsNull)
-        {
-            return [];
-        }
-        return NameValueEntryPairs.Instance.ParseArray(ref reader, allowJaggedFields, false, out _, null)!;
-    }
-
-    /// <summary>
-    /// Turn a connection's protocol into the one policy these parses actually read it for.
-    /// </summary>
-    /// <remarks>
-    /// <b>The protocol is threaded through the stream parses for exactly this, and nothing else looks
-    /// at it.</b> Converting once, here, is what lets a caller that has no connection to ask - the
-    /// deferred reply shapes hold a buffer, not a connection - state the policy directly instead of
-    /// naming a protocol version it is not really claiming.
-    /// </remarks>
-    internal static bool AllowJaggedStreamFields(RedisProtocol protocol)
-        => NameValueEntryPairs.Instance.AllowsJaggedPairs(protocol);
-
     internal static Role? ParsePrimary(ref RespReader reader)
     {
         // Expect: offset (int64), replicas (array)

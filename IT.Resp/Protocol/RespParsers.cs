@@ -105,22 +105,6 @@ internal static partial class RespParsers
         protected abstract T Parse(ref RespReader first, ref RespReader second, object? state);
     }
 
-    /// <summary>Name/value rows of a stream entry.</summary>
-    internal sealed class NameValueEntryPairs : PairParser<NameValueEntry>
-    {
-        public static readonly NameValueEntryPairs Instance = new();
-
-        private NameValueEntryPairs()
-        {
-        }
-
-        protected override NameValueEntry Parse(ref RespReader first, ref RespReader second, object? state)
-            => new NameValueEntry(first.ReadRedisValue(), second.ReadRedisValue());
-
-        /// <summary>Whether a stream's field pairs may arrive jagged on this protocol.</summary>
-        internal bool AllowsJaggedPairs(RedisProtocol protocol) => AllowJaggedPairs(protocol);
-    }
-
     private sealed class StringPairParser : PairParser<KeyValuePair<string, string>>
     {
         protected override KeyValuePair<string, string> Parse(ref RespReader first, ref RespReader second, object? state) =>
