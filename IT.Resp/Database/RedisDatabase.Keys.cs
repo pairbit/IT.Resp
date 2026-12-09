@@ -43,14 +43,6 @@
             => _inner.Keys.PersistAsync(key, flags).AsTask(AsyncState, flags);
 
         /// <inheritdoc/>
-        public TimeSpan? KeyTimeToLive(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Keys.TimeToLiveAsync(key, flags));
-
-        /// <inheritdoc/>
-        public Task<TimeSpan?> KeyTimeToLiveAsync(RedisKey key, CommandFlags flags = CommandFlags.None)
-            => _inner.Keys.TimeToLiveAsync(key, flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
         public DateTime? KeyExpireTime(RedisKey key, CommandFlags flags = CommandFlags.None)
             => Wait(Blocking.Keys.ExpireTimeAsync(key, flags));
 

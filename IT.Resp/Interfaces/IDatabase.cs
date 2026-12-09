@@ -197,16 +197,6 @@ namespace StackExchange.Redis
         bool KeyRename(RedisKey key, RedisKey newKey, When when = When.Always, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
-        /// Returns the remaining time to live of a key that has a timeout.
-        /// This introspection capability allows a Redis client to check how many seconds a given key will continue to be part of the dataset.
-        /// </summary>
-        /// <param name="key">The key to check.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>TTL, or <see langword="null"/> when key does not exist or does not have a timeout.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/ttl"/></remarks>
-        TimeSpan? KeyTimeToLive(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// Alters the last access time of a key.
         /// </summary>
         /// <param name="key">The key to touch.</param>

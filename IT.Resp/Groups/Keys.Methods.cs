@@ -112,58 +112,6 @@ public static partial class Keys
         => keys.Context.SendAsync<bool>(
             $"{RedisCommand.PERSIST}{key}", flags, cancellationToken: cancellationToken);
 
-    /// <summary>PTTL: how long the key has left, or null if it has no deadline.</summary>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="key">The key to ask about.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <b>Never cached</b>, and it is the clearest case in the library: the answer counts down, so it is
-    /// already wrong by the time it is stored, and no correction is coming because the server announces
-    /// expiry to nobody. Contrast <see cref="ExpireTimeAsync"/>, which names an instant and does not drift.
-    /// <para>
-    /// "No such key" and "no deadline" both read as null - the caller asked how long is left, and the
-    /// answer is "no deadline" either way. <see cref="Keys.ExistsAsync(RespKeys, RedisKey, CommandFlags, CancellationToken)"/>
-    /// distinguishes them.
-    /// </para>
-    /// </remarks>
-    public static ValueTask<TimeSpan?> TimeToLiveAsync(this RespKeys keys, RedisKey key, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-    {
-        // PTTL can be DISABLED in the command map - a deployment that only permits second precision, which
-        // the test suite exercises directly - and the shipped surface falls back to TTL rather than
-        // failing. Rendering PTTL unconditionally threw "this operation has been disabled in the
-        // command-map" for a call that had always worked.
-        //
-        // The fallback is not just a different command name: TTL answers in SECONDS, so the reply needs a
-        // different conversion, which is why this cannot be handled by command renaming alone.
-        if (!keys.Context.CommandMap.IsAvailable(RedisCommand.PTTL))
-        {
-            return FromSeconds(keys.Context.SendAsync<long>(
-                $"{RedisCommand.TTL}{key}", flags.NeverCached(), cancellationToken: cancellationToken));
-        }
-
-        return keys.Context.SendAsync<TimeSpan?>(
-            $"{RedisCommand.PTTL}{key}", flags.NeverCached(), cancellationToken: cancellationToken);
-
-        // negative is not a duration: -1 is "no deadline" and -2 is "no such key", and both read as null
-        // here for the reason given in the remarks
-        static async ValueTask<TimeSpan?> FromSeconds(ValueTask<long> pending)
-        {
-            var seconds = await pending.ConfigureAwait(false);
-            return seconds < 0 ? null : TimeSpan.FromSeconds(seconds);
-        }
-    }
-
-    /// <summary>PEXPIRETIME: when the key expires, or null if it has no deadline.</summary>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="key">The key to ask about.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// Cacheable where <see cref="TimeToLiveAsync"/> is not: an instant does not drift, so this only becomes
-    /// wrong once the key actually expires - the same exposure every cached read of a volatile key
-    /// already has, and what <see cref="CachePolicy.TimeToLive"/> exists to bound.
-    /// </remarks>
     public static ValueTask<DateTime?> ExpireTimeAsync(this RespKeys keys, RedisKey key, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
         => keys.Context.SendAsync<DateTime?>(
             $"{RedisCommand.PEXPIRETIME}{key}", flags, cancellationToken: cancellationToken);
