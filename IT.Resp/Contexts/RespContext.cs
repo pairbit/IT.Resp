@@ -479,28 +479,6 @@ namespace StackExchange.Redis
             return new RespContext(CommandMap, KeyPrefix, default, database, _serverType, executor, _services).WithSameTopology(this);
         }
 
-        /// <summary>
-        /// Returns a context whose keys carry <paramref name="keyPrefix"/>, <b>appended to</b> any prefix
-        /// already in force. This is what replaces wrapping the database in a <c>KeyPrefixedDatabase</c>
-        /// decorator: the prefix is state on a value type, not a new object graph.
-        /// </summary>
-        /// <param name="keyPrefix">The prefix to append; the result is <c>existing + this + key</c>.</param>
-        /// <remarks>
-        /// <para>
-        /// Named <c>Append</c> rather than <c>With</c> because the two read as opposites and only one of them
-        /// is true: <c>With</c> says the result differs in this respect, which invites "so the second call
-        /// wins". It does not - <c>AppendKeyPrefix("a").AppendKeyPrefix("b")</c> sends key <c>k</c> as
-        /// <c>abk</c>, and there is deliberately no way back to <c>k</c>. That matches nesting the
-        /// old <c>KeyPrefixed*</c> decorators, and is how
-        /// <see cref="KeyspaceIsolation.DatabaseExtensions.WithKeyPrefix"/> composes when called twice.
-        /// </para>
-        /// <para>
-        /// A null or empty prefix appends nothing, rather than resetting. The shipped
-        /// <see cref="KeyspaceIsolation.DatabaseExtensions.WithKeyPrefix"/> throws on null instead, which is
-        /// right there and not here: there the prefix is the entire point of the call, so null is a caller
-        /// error; here it is one setting among several on a context, where "adds nothing" is well defined.
-        /// </para>
-        /// </remarks>
         internal RespContext AppendKeyPrefix(RedisKey keyPrefix)
             => new RespContext(
                 CommandMap,
