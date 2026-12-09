@@ -1,8 +1,4 @@
-﻿using System;
-using System.Threading.Tasks;
-using StackExchange.Redis.Caching;
-
-namespace StackExchange.Redis
+﻿namespace StackExchange.Redis
 {
     /// <summary>
     /// A context that knows it is pinned to <b>one server</b>: the entry point to the server-scoped
@@ -71,9 +67,6 @@ namespace StackExchange.Redis
 
         /// <inheritdoc cref="RespContext.Multiplexer"/>
         public IConnectionMultiplexer? Multiplexer => Raw.Multiplexer;
-
-        /// <inheritdoc cref="RespDatabaseContext.WithCachePolicy"/>
-        public RespServerContext WithCachePolicy(Caching.CachePolicy policy) => new(Raw.WithCachePolicy(policy));
 
         /// <summary>A copy of this context whose channels carry <paramref name="channelPrefix"/>.</summary>
         /// <param name="channelPrefix">The prefix to append to whatever is already in force.</param>

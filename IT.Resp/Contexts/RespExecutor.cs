@@ -1,15 +1,9 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using RESPite.Messages;
+using RESPite.Operations;
+using StackExchange.Redis.Protocol;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Runtime.CompilerServices;
-using System.Threading;
-using System.Threading.Tasks;
-using RESPite;
-using RESPite.Messages;
-using RESPite.Operations;
-using StackExchange.Redis.Caching;
-using StackExchange.Redis.Protocol;
 
 namespace StackExchange.Redis
 {

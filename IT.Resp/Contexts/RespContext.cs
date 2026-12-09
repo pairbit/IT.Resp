@@ -1,11 +1,6 @@
-﻿using System;
+﻿using StackExchange.Redis.Protocol;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
-using System.Threading;
-using System.Threading.Tasks;
-using RESPite;
-using StackExchange.Redis.Caching;
-using StackExchange.Redis.Protocol;
 
 namespace StackExchange.Redis
 {
@@ -65,7 +60,6 @@ namespace StackExchange.Redis
             // of that into field reads; the chain remains for the niche lookups that are not worth a field.
             Database = executor?.Database ?? database;
             ChannelPrefix = TryGetService<ChannelPrefixService>(out var prefix) ? prefix.Channel : default;
-            CachePolicy = TryGetService<CachePolicy>(out var policy) ? policy : null;
             IsBlocking = TryGetService<BlockingService>(out _);
         }
 
@@ -595,18 +589,6 @@ namespace StackExchange.Redis
                 throw;
             }
         }
-
-        /// <summary>
-        /// A copy of this context whose cached reads follow <paramref name="policy"/> instead of the
-        /// cache's <see cref="CacheOptions.DefaultPolicy"/>; see
-        /// <see cref="RespDatabaseContext.WithCachePolicy"/> for the contract.
-        /// </summary>
-        /// <param name="policy">The read policy for this caller.</param>
-        internal RespContext WithCachePolicy(CachePolicy policy)
-            => WithServices(policy ?? throw new ArgumentNullException(nameof(policy)));
-
-        /// <summary>The caller's own read policy, when they stated one; null means the cache's default.</summary>
-        internal CachePolicy? CachePolicy { get; }
 
         /// <summary>
         /// Render a command. The <c>""</c> argument passes THIS CONTEXT - the receiver of the call - into the

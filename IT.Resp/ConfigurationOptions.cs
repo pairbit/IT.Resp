@@ -18,7 +18,6 @@ using RESPite;
 using RESPite.Buffers;
 using RESPite.Streams;
 using StackExchange.Redis.Availability;
-using StackExchange.Redis.Caching;
 using StackExchange.Redis.Configuration;
 
 namespace StackExchange.Redis
@@ -1218,7 +1217,6 @@ namespace StackExchange.Redis
             SslClientAuthenticationOptions = SslClientAuthenticationOptions,
 #endif
             Tunnel = Tunnel,
-            ClientCache = ClientCache,
             LibraryName = LibraryName,
             _protocol = _protocol,
             _maintenanceNotifications = _maintenanceNotifications,
@@ -1444,7 +1442,6 @@ namespace StackExchange.Redis
             SslClientAuthenticationOptions = null;
 #endif
             Tunnel = null;
-            ClientCache = null;
             _protocol = default;
             _maintenanceNotifications = default;
             _maintenanceRelaxedTimeout = _maintenanceRelaxedWindowMax = _maintenancePostEventRelaxedDuration = default;
@@ -1670,22 +1667,6 @@ namespace StackExchange.Redis
         /// Allows custom transport implementations, such as http-tunneling via a proxy.
         /// </summary>
         public Tunnel? Tunnel { get; set; }
-
-        /// <summary>
-        /// Enables a client-side cache on this connection, and says how it is built.
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// <see langword="null"/> - the default - means no cache at all, which is the only safe default: a
-        /// cache changes what a read can return, and nobody should acquire that by upgrading.
-        /// </para>
-        /// <para>
-        /// Not part of the connection string. These are durations, prefixes and correctness choices rather
-        /// than a name, and round-tripping them through text would invite configuration by someone who had
-        /// not read what <see cref="CachePolicy.InvalidationGracePeriod"/> actually permits.
-        /// </para>
-        /// </remarks>
-        public CacheOptions? ClientCache { get; set; }
 
         /// <summary>
         /// Specify the redis protocol type.

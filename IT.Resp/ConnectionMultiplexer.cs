@@ -1,20 +1,12 @@
-﻿using System;
+﻿using Microsoft.Extensions.Logging;
 using System.Collections;
 using System.Collections.Concurrent;
-using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
-using System.IO;
-using System.Linq;
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
-using Microsoft.Extensions.Logging;
-using StackExchange.Redis.Caching;
-using StackExchange.Redis.Profiling;
 
 namespace StackExchange.Redis
 {
@@ -162,7 +154,7 @@ namespace StackExchange.Redis
             SetAutodetectFeatureFlags();
         }
 
-        private ConnectionMultiplexer(ConfigurationOptions configuration, ServerType? serverType = null, EndPointCollection? endpoints = null, Availability.CircuitBreaker? groupCircuitBreaker = null, Caching.CacheOptions? groupClientCache = null)
+        private ConnectionMultiplexer(ConfigurationOptions configuration, ServerType? serverType = null, EndPointCollection? endpoints = null, Availability.CircuitBreaker? groupCircuitBreaker = null)
         {
             Interlocked.Increment(ref s_MuxerCreateCount);
 
@@ -196,9 +188,9 @@ namespace StackExchange.Redis
             lastHeartbeatTicks = Environment.TickCount;
         }
 
-        private static ConnectionMultiplexer CreateMultiplexer(ConfigurationOptions configuration, ILogger? log, ServerType? serverType, out EventHandler<ConnectionFailedEventArgs>? connectHandler, EndPointCollection? endpoints = null, Availability.CircuitBreaker? groupCircuitBreaker = null, bool isGroupMember = false, Caching.CacheOptions? groupClientCache = null)
+        private static ConnectionMultiplexer CreateMultiplexer(ConfigurationOptions configuration, ILogger? log, ServerType? serverType, out EventHandler<ConnectionFailedEventArgs>? connectHandler, EndPointCollection? endpoints = null, Availability.CircuitBreaker? groupCircuitBreaker = null, bool isGroupMember = false)
         {
-            var muxer = new ConnectionMultiplexer(configuration, serverType, endpoints, groupCircuitBreaker, groupClientCache) { IsGroupMember = isGroupMember };
+            var muxer = new ConnectionMultiplexer(configuration, serverType, endpoints, groupCircuitBreaker) { IsGroupMember = isGroupMember };
             connectHandler = null;
             if (log is not null)
             {
@@ -608,44 +600,7 @@ namespace StackExchange.Redis
                 : ConnectImplAsync(configuration, log);
         }
 
-        /// <summary>
-        /// Connect a multiplexer that is a member of a connection group, applying the group's resolved
-        /// circuit-breaker and client cache without writing them back into the caller's
-        /// <see cref="ConfigurationOptions"/> (which the caller may legitimately reuse for other connections).
-        /// </summary>
-        internal static Task<ConnectionMultiplexer> ConnectGroupMemberAsync(ConfigurationOptions configuration, TextWriter? log, Availability.CircuitBreaker? groupCircuitBreaker, Caching.CacheOptions? groupClientCache = null)
-        {
-            Dependencies.Assert();
-            Validate(configuration);
-
-            if (configuration.IsSentinel)
-            {
-                // the sentinel path builds the primary connection internally, so we cannot pass the breaker
-                // down into construction; apply it afterwards - it is picked up by subsequent physical
-                // connections, and an explicit ConfigurationOptions.CircuitBreaker still applies throughout.
-                // The cache cannot be applied afterwards (it is built with the connection), so it rides on a
-                // clone of the configuration; the sentinel connection itself never builds one (see the ctor)
-                if (groupClientCache is not null)
-                {
-                    configuration = configuration.Clone();
-                    configuration.ClientCache = groupClientCache;
-                }
-
-                return ApplyAfterConnectAsync(SentinelPrimaryConnectAsync(configuration, log), groupCircuitBreaker);
-            }
-
-            return ConnectImplAsync(configuration, log, groupCircuitBreaker: groupCircuitBreaker, isGroupMember: true, groupClientCache: groupClientCache);
-
-            static async Task<ConnectionMultiplexer> ApplyAfterConnectAsync(Task<ConnectionMultiplexer> pending, Availability.CircuitBreaker? groupCircuitBreaker)
-            {
-                var muxer = await pending.ForAwait();
-                muxer.GroupCircuitBreaker = groupCircuitBreaker;
-                muxer.IsGroupMember = true;
-                return muxer;
-            }
-        }
-
-        private static async Task<ConnectionMultiplexer> ConnectImplAsync(ConfigurationOptions configuration, TextWriter? writer = null, ServerType? serverType = null, Availability.CircuitBreaker? groupCircuitBreaker = null, bool isGroupMember = false, Caching.CacheOptions? groupClientCache = null, EndPointCollection? endpoints = null, bool synchronousConnect = false)
+        private static async Task<ConnectionMultiplexer> ConnectImplAsync(ConfigurationOptions configuration, TextWriter? writer = null, ServerType? serverType = null, Availability.CircuitBreaker? groupCircuitBreaker = null, bool isGroupMember = false, EndPointCollection? endpoints = null, bool synchronousConnect = false)
         {
             ConnectionMultiplexer? killMe = null;
             EventHandler<ConnectionFailedEventArgs>? connectHandler = null;
@@ -658,7 +613,7 @@ namespace StackExchange.Redis
                 if (synchronousConnect) log?.LogInformationConnectingSync(RuntimeInformation.FrameworkDescription, Utils.GetLibVersion());
                 else log?.LogInformationConnectingAsync(RuntimeInformation.FrameworkDescription, Utils.GetLibVersion());
 
-                muxer = CreateMultiplexer(configuration, log, serverType, out connectHandler, endpoints: endpoints, groupCircuitBreaker: groupCircuitBreaker, isGroupMember: isGroupMember, groupClientCache: groupClientCache);
+                muxer = CreateMultiplexer(configuration, log, serverType, out connectHandler, endpoints: endpoints, groupCircuitBreaker: groupCircuitBreaker, isGroupMember: isGroupMember);
                 killMe = muxer;
                 Interlocked.Increment(ref muxer._connectAttemptCount);
                 var configure = muxer.ReconfigureAsync(first: true, reconfigureAll: false, log, null, "connect").ObserveErrors();

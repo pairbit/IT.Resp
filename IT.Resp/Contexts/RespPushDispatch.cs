@@ -1,7 +1,5 @@
-﻿using System;
+﻿using RESPite.Messages;
 using System.Net;
-using RESPite.Messages;
-using StackExchange.Redis.Caching;
 
 namespace StackExchange.Redis
 {
