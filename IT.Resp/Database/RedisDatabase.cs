@@ -1,7 +1,4 @@
-﻿using System;
-using System.Threading;
-using System.Threading.Tasks;
-using StackExchange.Redis.Interfaces;
+﻿using StackExchange.Redis.Interfaces;
 
 namespace StackExchange.Redis
 {
@@ -83,113 +80,17 @@ namespace StackExchange.Redis
         CancellationToken IInternalDatabaseAsync.GetNextFailover()
             => _inner.Raw.Executor?.GetFailoverSource()?.Invoke() ?? CancellationToken.None;
 
-        // The [AutoDatabase] funnels used to be here - four of them, the landing place for every member
-        // this class did not implement. They are gone with the attribute: there is no longer a member that
-        // does not implement itself, so nothing was being generated and nothing reached them.
-
-        /// <summary>The executor, which is the router; these three questions are all routing questions.</summary>
-        /// <remarks>
-        /// <b>No fallback, because the branch it replaced could not be reached.</b> All three used to ask
-        /// the old database when this context had no executor - but a context with no executor cannot send
-        /// anything at all, so such a database could answer "where would this go" and then never go there.
-        /// The throw is the one a send gives, for the same reason.
-        /// </remarks>
-        private RespExecutorBase Router => _inner.Raw.Executor
-            ?? throw new InvalidOperationException("No executor is configured for this context.");
-
-        // ---- the sync bridge ----------------------------------------------------------------------------
-
-        /// <summary>
-        /// This database's context, <see cref="RespContext.Blocking">blocking</see>: what every synchronous member
-        /// sends through.
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// <b>Routing rather than waiting.</b> Each send through it goes to the executor's synchronous
-        /// <c>Send</c>, which waits for the reply on this thread, so the group method hands back a task that is
-        /// already complete and <see cref="Wait{T}(ValueTask{T})"/> takes its fast path. Nothing then depends on
-        /// the thread pool running a continuation while this thread is blocked - which is the starvation the
-        /// synchronous API most needs to survive (a saturated pool, and .NET Framework, which does not inject
-        /// threads for blocking waits). A composite command is several sends, each completing inline, so it
-        /// runs to the end on this thread too.
-        /// </para>
-        /// <para>
-        /// <b>Created once, on first use</b>: a blocking context is the inner one with a marker service added,
-        /// and a database that is only ever used asynchronously never pays for it. The race on first use is
-        /// benign - two equivalent contexts, one of which is kept.
-        /// </para>
-        /// </remarks>
         private RespDatabaseContext Blocking => new(_blocking ??= _inner.Raw.Blocking());
 
         private RespContext? _blocking;
 
-        /// <summary>Take the result of a synchronous call, blocking only if it has not completed.</summary>
-        /// <typeparam name="T">The result type.</typeparam>
-        /// <param name="pending">The operation to wait for.</param>
-        /// <remarks>
-        /// From <see cref="Blocking"/>, the result is normally complete already, and this only consumes it.
-        /// Anything that did not complete inline - a path that bypasses the blocking send - is waited for
-        /// as a task, with the multiplexer's timeout: correct, but sync-over-async again, and so dependent on
-        /// the pool. See <see cref="SyncWait"/>.
-        /// </remarks>
         private T Wait<T>(ValueTask<T> pending) => SyncWait.Wait(pending, multiplexer, _inner.Raw.Executor);
-
-        /// <inheritdoc cref="SyncWait.Wait(ValueTask, IConnectionMultiplexer)"/>
-        /// <param name="pending">The operation to wait for.</param>
-        private void Wait(ValueTask pending) => SyncWait.Wait(pending, multiplexer);
-
-        // ---- members the (now deleted) [AutoDatabase] generator deliberately skipped -------------
-
-        /// <inheritdoc/>
-        /// <remarks>
-        /// Off the fallback: this asks the executor, because the executor is the router. No command is
-        /// sent - the question is what routing <i>would</i> do with this key, which is the one thing the
-        /// context cannot answer for itself. An executor with no routing says yes; see
-        /// <c>RespExecutorBase.IsConnected</c>.
-        /// <para>
-        /// The key is prefixed first, here and in the other routing questions: a send renders the prefix
-        /// into the frame, but these take the key out of band, and in a cluster the prefixed bytes are
-        /// what pick the node.
-        /// </para>
-        /// </remarks>
-        public bool IsConnected(RedisKey key, CommandFlags flags = CommandFlags.None)
-        {
-            key = _inner.Raw.PrefixKey(in key);
-            return Router.IsConnected(in key, flags);
-        }
-
-        /// <inheritdoc/>
-        /// <remarks>Off the fallback: the executor is the router, so it is the one that can answer.</remarks>
-        public System.Net.EndPoint? IdentifyEndpoint(RedisKey key = default, CommandFlags flags = CommandFlags.None)
-            => Wait(Router.IdentifyEndpointAsync(_inner.Raw.PrefixKey(in key), flags));
-
-        /// <inheritdoc/>
-        /// <remarks>Off the fallback; see the synchronous twin.</remarks>
-        public Task<System.Net.EndPoint?> IdentifyEndpointAsync(RedisKey key = default, CommandFlags flags = CommandFlags.None)
-            => Router.IdentifyEndpointAsync(_inner.Raw.PrefixKey(in key), flags).AsTask(AsyncState, flags);
 
         /// <inheritdoc/>
         /// <remarks><inheritdoc cref="PingAsync" path="/remarks"/></remarks>
         public TimeSpan Ping(CommandFlags flags = CommandFlags.None)
             => Wait(Blocking.PingMeasureAsync(flags));
 
-        /// <inheritdoc/>
-        /// <remarks>
-        /// <para>
-        /// <b>The number is measured from a slightly earlier instant than the shipped one, and that is the
-        /// chosen behaviour rather than a limitation being tolerated.</b> <c>TimingProcessor</c> reads
-        /// <c>TimerMessage.StartedWritingTimestamp</c>, stamped inside <c>WriteImpl</c>, so it times the
-        /// server and excludes whatever the message spent queued; <c>PingMeasureAsync</c>'s handler starts
-        /// its clock just before the send, so it counts the queue too.
-        /// </para>
-        /// <para>
-        /// Identical on an idle connection, larger under a backlog - which is the case that decided it:
-        /// <b>a caller waiting behind a backlog is waiting for the whole of it</b>, so the end-to-end time
-        /// is the one they are actually experiencing, and a number that hid the queue would be reassuring
-        /// at exactly the wrong moment. <see cref="IRedis.Ping"/> has always documented its result as "the
-        /// observed latency", which is this reading rather than the other one.
-        /// </para>
-        /// </remarks>
         public Task<TimeSpan> PingAsync(CommandFlags flags = CommandFlags.None)
             => _inner.PingMeasureAsync(flags).AsTask(AsyncState, flags);
 

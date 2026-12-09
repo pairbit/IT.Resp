@@ -1,26 +1,5 @@
-﻿using System;
-using System.Threading;
-using System.Threading.Tasks;
-
-namespace StackExchange.Redis
+﻿namespace StackExchange.Redis
 {
-    /// <summary>
-    /// Blocks on an operation of the new core, for the synchronous half of a shipped interface.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Shared because the rule is subtle, not because the code is long.</b> A <see cref="ValueTask"/>
-    /// backed by an <c>IValueTaskSource</c> must have its result consumed exactly once, and the consuming
-    /// call is the one that looks droppable; a second copy of this would be a second place to rediscover
-    /// that the hard way.
-    /// </para>
-    /// <para>
-    /// <b>Mostly a fast path now.</b> The synchronous members send through a
-    /// <see cref="RespContext.Blocking">blocking</see> context, whose sends wait on the calling thread and
-    /// hand back a completed task, so this only takes the result. The slow path - blocking on a task - is
-    /// for whatever still bypasses that: it is sync-over-async, and needs a pool thread to wake it.
-    /// </para>
-    /// </remarks>
     internal static class SyncWait
     {
         /// <summary>
