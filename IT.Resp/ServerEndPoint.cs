@@ -103,7 +103,7 @@ namespace StackExchange.Redis
 
         public EndPoint EndPoint { get; }
 
-        public IServer Server => GetRedisServer(null);
+        internal RedisServer Server => GetRedisServer(null);
 
         public ClusterConfiguration? ClusterConfiguration { get; private set; }
 

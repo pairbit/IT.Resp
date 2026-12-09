@@ -12,7 +12,7 @@ public sealed class RespConnection
 
     public ConnectionMultiplexer Multiplexer => _multiplexer;
 
-    public IServer Server => _server.Server;
+    public ServerEndPoint Server => _server;
 
     public RespVersion Version => new(_server);
 

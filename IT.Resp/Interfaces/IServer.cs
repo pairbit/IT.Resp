@@ -1,12 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Diagnostics.CodeAnalysis;
-using System.IO;
-using System.Linq;
-using System.Net;
-using System.Threading.Tasks;
-using RESPite;
+﻿using System.Net;
 
 namespace StackExchange.Redis
 {
@@ -15,60 +7,6 @@ namespace StackExchange.Redis
     /// </summary>
     public partial interface IServer : IRedis, IRespServerTarget
     {
-        /// <summary>
-        /// Gets the cluster configuration associated with this server, if known.
-        /// </summary>
-        ClusterConfiguration? ClusterConfiguration { get; }
-
-        /// <summary>
-        /// Gets the address of the connected server.
-        /// </summary>
-        EndPoint EndPoint { get; }
-
-        /// <summary>
-        /// Gets the features available to the connected server.
-        /// </summary>
-        RedisFeatures Features { get; }
-
-        /// <summary>
-        /// Gets whether the connection to the server is active and usable.
-        /// </summary>
-        bool IsConnected { get; }
-
-        /// <summary>
-        /// The protocol being used to communicate with this server (if not connected/known, then the anticipated protocol from the configuration is returned, assuming success).
-        /// </summary>
-        RedisProtocol Protocol { get; }
-
-        /// <summary>
-        /// Gets whether the connected server is a replica.
-        /// </summary>
-        bool IsReplica { get; }
-
-        /// <summary>
-        /// Explicitly opt in for replica writes on writable replica.
-        /// </summary>
-        bool AllowReplicaWrites { get; set; }
-
-        /// <summary>
-        /// Gets the operating mode of the connected server.
-        /// </summary>
-        ServerType ServerType { get; }
-
-        /// <summary>
-        /// Gets the version of the connected server.
-        /// </summary>
-        Version Version { get; }
-
-        public ProductVariant ProductVariant { get; }
-        public string ProductVersionString { get; }
-        public Version? ProductVersion { get; }
-
-        /// <summary>
-        /// The number of databases supported on this server.
-        /// </summary>
-        int DatabaseCount { get; }
-
         /// <summary>
         /// The <c>CLIENT LIST</c> command returns information and statistics about the client connections server in a mostly human readable format.
         /// </summary>
@@ -313,7 +251,7 @@ namespace StackExchange.Redis
         /// <param name="master">Endpoint of the new primary to replicate from.</param>
         /// <param name="flags">The command flags to use.</param>
         /// <remarks><seealso href="https://redis.io/commands/replicaof"/></remarks>
-        Task ReplicaOfAsync(EndPoint master, CommandFlags flags = CommandFlags.None);
+        Task ReplicaOfAsync(EndPoint? master, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
         /// To read the slow log the SLOWLOG GET command is used, that returns every entry in the slow log.

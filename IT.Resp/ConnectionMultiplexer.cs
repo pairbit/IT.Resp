@@ -224,22 +224,22 @@ namespace StackExchange.Redis
             {
                 throw ExceptionFactory.AdminModeNotEnabled(RawConfig.IncludeDetailInExceptions, cmd, null, server);
             }
-            var srv = server.GetRedisServer(null);
-            if (!srv.IsConnected)
+            
+            if (!server.IsConnected)
             {
                 throw ExceptionFactory.NoConnectionAvailable(this, null, server, GetServerSnapshot(), command: cmd);
             }
 
             const CommandFlags flags = CommandFlags.NoRedirect;
 
-            log?.LogInformationCheckingServerAvailable(new(srv.EndPoint));
+            log?.LogInformationCheckingServerAvailable(new(server.EndPoint));
             try
             {
-                await srv.PingAsync(flags).ForAwait(); // if it isn't happy, we're not happy
+                await server.Server.PingAsync(flags).ForAwait(); // if it isn't happy, we're not happy
             }
             catch (Exception ex)
             {
-                log?.LogErrorOperationFailedOnServer(ex, new(srv.EndPoint), ex.Message);
+                log?.LogErrorOperationFailedOnServer(ex, new(server.EndPoint), ex.Message);
                 throw;
             }
 
@@ -271,14 +271,14 @@ namespace StackExchange.Redis
             }
 
             // stop replicating, promote to a standalone primary
-            log?.LogInformationMakingServerPrimary(new(srv.EndPoint));
+            log?.LogInformationMakingServerPrimary(new(server.EndPoint));
             try
             {
-                await srv.ReplicaOfAsync(null, flags).ForAwait();
+                await server.Server.ReplicaOfAsync(null, flags).ForAwait();
             }
             catch (Exception ex)
             {
-                log?.LogErrorOperationFailedOnServer(ex, new(srv.EndPoint), ex.Message);
+                log?.LogErrorOperationFailedOnServer(ex, new(server.EndPoint), ex.Message);
                 throw;
             }
 
@@ -319,7 +319,7 @@ namespace StackExchange.Redis
                         if (!node.IsConnected) continue;
                         log?.LogInformationBroadcastingViaNode(new(node.EndPoint));
                         // with the channel prefix, which the server context deliberately does not carry
-                        var broadcast = new RespPubSub(node.GetRedisServer(null).Context.Raw.AppendChannelPrefix(RawConfig.ChannelPrefix));
+                        var broadcast = new RespPubSub(node.Server.Context.Raw.AppendChannelPrefix(RawConfig.ChannelPrefix));
                         await broadcast.PublishAsync(channel, newPrimary.AsRedisValue(), flags | CommandFlags.FireAndForget).ForAwait();
                     }
                 }
@@ -335,7 +335,7 @@ namespace StackExchange.Redis
                     if (node == server || node.ServerType != ServerType.Standalone) continue;
 
                     log?.LogInformationReplicatingToNode(new(node.EndPoint));
-                    await node.GetRedisServer(null).ReplicaOfAsync(server.EndPoint, flags).ForAwait();
+                    await node.Server.ReplicaOfAsync(server.EndPoint, flags).ForAwait();
                 }
             }
 
@@ -352,7 +352,7 @@ namespace StackExchange.Redis
             {
                 Interlocked.Exchange(ref activeConfigCause, null);
             }
-            if (!await ReconfigureAsync(first: false, reconfigureAll: true, log, srv.EndPoint, cause: nameof(MakePrimaryAsync)).ForAwait())
+            if (!await ReconfigureAsync(first: false, reconfigureAll: true, log, server.EndPoint, cause: nameof(MakePrimaryAsync)).ForAwait())
             {
                 log?.LogInformationVerifyingConfigurationIncomplete();
             }

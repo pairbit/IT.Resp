@@ -354,14 +354,14 @@ public partial class ConnectionMultiplexer
                 // https://redis.io/docs/latest/develop/reference/sentinel-clients/ Step 3: ROLE (or INFO) on the node
                 // sentinel named; a non-primary answer means a stale sentinel view, so the loop asks again.
                 bool isPrimary;
-                var server = connection.GetServer(newPrimaryEndPoint);
+                var server = connection.GetServerEndPoint(newPrimaryEndPoint);
                 // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
                 if (server is { })
                 {
                     try
                     {
                         isPrimary = connection.CommandMap.IsAvailable(RedisCommand.ROLE)
-                            ? (await server.RoleAsync().ForAwait())?.Value == Role.LabelForMaster
+                            ? (await server.Server.RoleAsync().ForAwait())?.Value == Role.LabelForMaster
                             : !server.IsReplica;
                     }
                     catch

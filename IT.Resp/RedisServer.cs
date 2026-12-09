@@ -1,16 +1,6 @@
-﻿using System;
-using System.Buffers;
-using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
-using System.IO;
-using System.Linq;
-using System.Net;
-using System.Security.Cryptography;
-using System.Text;
-using System.Threading.Tasks;
-using RESPite;
-using RESPite.Messages;
+﻿using RESPite.Messages;
 using StackExchange.Redis.Protocol;
+using System.Net;
 
 namespace StackExchange.Redis
 {
@@ -21,12 +11,6 @@ namespace StackExchange.Redis
 
         /// <inheritdoc/>
         RespContext IRespTarget.Context => GetContext();
-        // Several server commands are a single RedisCommand covering wildly different verbs (CLIENT, CLUSTER,
-        // CONFIG, SCRIPT, SLOWLOG, LATENCY, MEMORY), so the whole-command default has to assume the most
-        // side-effecting subcommand. Where we know the subcommand we can be accurate instead. Everything here
-        // is inherently node-scoped: the answer (or the effect) belongs to the server we asked.
-        private const CommandFlags NodeLocalRead = CommandFlags.CommandRetryReadOnly | CommandFlagsInternal.CommandServerSpecific,
-                                   NodeLocalAdmin = CommandFlags.CommandRetryServerAdmin | CommandFlagsInternal.CommandServerSpecific;
 
         private readonly ServerEndPoint server;
 
@@ -37,26 +21,6 @@ namespace StackExchange.Redis
 
         private RespContext? _context;
 
-        /// <inheritdoc/>
-        /// <remarks>
-        /// <para>
-        /// <b>No database.</b> A server is not database-scoped, so the context carries <c>-1</c> and a
-        /// command that does need one fails loudly at construction ("A database is required for ...")
-        /// rather than silently running against database 0. <c>IServer</c>'s own database-scoped members
-        /// take the number explicitly, which is the model a server group should follow.
-        /// </para>
-        /// <para>
-        /// <b>No client-side cache</b>, and not as an oversight: invalidation is reported by key, and
-        /// server commands are keyless, so nothing could ever invalidate a cached <c>INFO</c>. The cache
-        /// already refuses keyless requests for exactly that reason - attaching it here would be a no-op
-        /// dressed as a feature.
-        /// </para>
-        /// <para>
-        /// <b>No executor of its own is needed.</b> <c>ExecuteAsync</c> below injects this endpoint into
-        /// every message, so a frame routed through it is pinned to this server for free - the same
-        /// inheritance that makes a batch's context queue rather than send.
-        /// </para>
-        /// </remarks>
         protected override RespContext GetContext()
             => _context ??= new RespContext(
                 multiplexer.CommandMap,
@@ -65,31 +29,9 @@ namespace StackExchange.Redis
                 .WithExecutor(ServerExecutor())
                 .WithServices(new ServerFeatureProbe(this));
 
-        /// <summary>What finally writes this server's commands.</summary>
-        /// <remarks>
-        /// <b>The core's socket for this endpoint</b>, the same one the database commands use, so that a
-        /// server command and the database commands it is meant to describe are ordered by one connection
-        /// rather than racing two - see design notes D2.4, and 9b-xi for what that was costing.
-        /// <para>
-        /// <c>Connections</c> rather than <c>ConnectionsIfCreated</c>, and the difference is load-bearing because
-        /// the context this feeds is MEMOISED. Asking "if created" meant an <c>IServer</c> touched before
-        /// anything else - which <c>GetServer(...).Ping()</c> is, in test after test - got the v3
-        /// executor and kept it for the life of the object, so half the point of D2.4 came and went
-        /// according to call order.
-        /// </para>
-        /// </remarks>
         private RespExecutorBase ServerExecutor()
             => multiplexer.Connections.ServerExecutor(server.EndPoint);
 
-        /// <inheritdoc/>
-        /// <remarks>
-        /// <b>Overridden so that a server's PING goes where the server's other commands go.</b> The v3
-        /// <see cref="RedisBase.Ping"/> built a <c>Message</c> and sent it down the v3 pipeline, which while
-        /// both cores existed was a different socket from the one this <c>IServer</c> was otherwise on - so
-        /// "ping the server to bring it up", which is what half the suite opens with, brought up the wrong
-        /// connection and left the interesting one still un-dialled. That is visible as a
-        /// connection count: <c>MovedUnitTests</c> counts sockets before and after a redirect.
-        /// </remarks>
         public override TimeSpan Ping(CommandFlags flags = CommandFlags.None) => Wait(Context.PingMeasureAsync(flags));
 
         /// <inheritdoc/>
@@ -97,60 +39,12 @@ namespace StackExchange.Redis
         public override Task<TimeSpan> PingAsync(CommandFlags flags = CommandFlags.None)
             => Context.PingMeasureAsync(flags).AsTask(asyncState, flags);
 
-        /// <summary>The non-null spelling these members promise.</summary>
-        /// <param name="pending">The reply, which the server may omit.</param>
-        /// <remarks>
-        /// The v3 members passed <c>defaultValue: string.Empty</c> for exactly this: a server with
-        /// nothing to say answers null, and <c>IServer</c> declares a non-null string. Kept rather than
-        /// tightened, because callers have been reading <c>.Length</c> on it for years.
-        /// </remarks>
         private static async ValueTask<string> OrEmpty(ValueTask<string?> pending)
             => await pending.ConfigureAwait(false) ?? string.Empty;
 
-        /// <summary>Block on an operation of the new surface, for the synchronous half of a member.</summary>
-        /// <typeparam name="T">The result type.</typeparam>
-        /// <param name="pending">The operation to wait for.</param>
-        /// <remarks>
-        /// <inheritdoc cref="SyncWait" path="/remarks/para[2]"/>
-        /// </remarks>
         private T Wait<T>(ValueTask<T> pending) => SyncWait.Wait(pending, multiplexer, Context.Raw.Executor);
 
-        /// <inheritdoc cref="Wait{T}(ValueTask{T})"/>
-        /// <param name="pending">The operation to wait for.</param>
         private void Wait(ValueTask pending) => SyncWait.Wait(pending, multiplexer);
-
-        int IServer.DatabaseCount => server.Databases;
-
-        public ClusterConfiguration? ClusterConfiguration => server.ClusterConfiguration;
-
-        public EndPoint EndPoint => server.EndPoint;
-
-        public RedisFeatures Features => server.GetFeatures();
-
-        /// <inheritdoc/>
-        /// <remarks>
-        /// The core's connection: while v3's bridge and the new core coexisted this had to ask both, because
-        /// the bridge alone reported "not connected" about a server that had just replied.
-        /// </remarks>
-        public bool IsConnected
-            => server.IsConnected;
-
-        public bool IsReplica => server.IsReplica;
-
-        public RedisProtocol Protocol => server.Protocol ?? (multiplexer.RawConfig.TryResp3() ? RedisProtocol.Resp3 : RedisProtocol.Resp2);
-
-        public bool AllowReplicaWrites
-        {
-            get => server.AllowReplicaWrites;
-            set => server.AllowReplicaWrites = value;
-        }
-
-        public ServerType ServerType => server.ServerType;
-
-        public ProductVariant ProductVariant => server.ProductVariant;
-        public string ProductVersionString => server.ProductVersionString;
-        public Version? ProductVersion => server.ProductVersion;
-        public Version Version => server.Version;
 
         public RedisKey InventKey(RedisKey prefix = default)
         {
@@ -308,9 +202,6 @@ namespace StackExchange.Redis
             => Context.Diagnostics.EchoAsync(message, flags).AsTask(asyncState, flags);
 
         public ServerCounters GetCounters() => server.GetCounters();
-
-        private static IGrouping<string, KeyValuePair<string, string>>[] InfoDefault =>
-            Array.Empty<IGrouping<string, KeyValuePair<string, string>>>();
 
         /// <inheritdoc/>
         /// <remarks>
@@ -632,10 +523,10 @@ namespace StackExchange.Redis
             => Context.Raw.SentinelSentinelAddresses(serviceName, flags).AsTask(asyncState, flags);
 
         public EndPoint[] SentinelGetReplicaAddresses(string serviceName, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Raw.SentinelReplicaAddresses(serviceName, Features.ReplicaCommands, flags)) ?? [];
+            => Wait(Context.Raw.SentinelReplicaAddresses(serviceName, server.GetFeatures().ReplicaCommands, flags)) ?? [];
 
         public Task<EndPoint[]> SentinelGetReplicaAddressesAsync(string serviceName, CommandFlags flags = CommandFlags.None)
-            => Context.Raw.SentinelReplicaAddresses(serviceName, Features.ReplicaCommands, flags).AsTask(asyncState, flags);
+            => Context.Raw.SentinelReplicaAddresses(serviceName, server.GetFeatures().ReplicaCommands, flags).AsTask(asyncState, flags);
 
         public KeyValuePair<string, string>[] SentinelMaster(string serviceName, CommandFlags flags = CommandFlags.None)
             => Wait(Context.Raw.SentinelPrimary(serviceName, flags)) ?? [];
@@ -656,10 +547,10 @@ namespace StackExchange.Redis
             => Context.Raw.SentinelPrimaries(flags).AsTask(asyncState, flags);
 
         public KeyValuePair<string, string>[][] SentinelReplicas(string serviceName, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Raw.SentinelReplicas(serviceName, Features.ReplicaCommands, flags)) ?? [];
+            => Wait(Context.Raw.SentinelReplicas(serviceName, server.GetFeatures().ReplicaCommands, flags)) ?? [];
 
         public Task<KeyValuePair<string, string>[][]> SentinelReplicasAsync(string serviceName, CommandFlags flags = CommandFlags.None)
-            => Context.Raw.SentinelReplicas(serviceName, Features.ReplicaCommands, flags).AsTask(asyncState, flags);
+            => Context.Raw.SentinelReplicas(serviceName, server.GetFeatures().ReplicaCommands, flags).AsTask(asyncState, flags);
 
         public KeyValuePair<string, string>[][] SentinelSentinels(string serviceName, CommandFlags flags = CommandFlags.None)
             => Wait(Context.Raw.SentinelSentinels(serviceName, flags)) ?? [];
