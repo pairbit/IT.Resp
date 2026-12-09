@@ -9,36 +9,12 @@ using StackExchange.Redis.Protocol;
 
 namespace StackExchange.Redis;
 
-/// <content>
-/// The commands that ask a server about itself.
-/// </content>
-/// <remarks><inheritdoc cref="HyperLogLog" path="/remarks"/></remarks>
 public static partial class Diagnostics
 {
-    /// <summary>LATENCY DOCTOR: the server's own prose report on its latency.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <b>Node-local and read-only</b>, which is what the retry category says: the answer belongs to the
-    /// server that was asked, so re-issuing it elsewhere would answer a different question rather than
-    /// the same one again.
-    /// </remarks>
     public static ValueTask<string?> LatencyDoctorAsync(this RespDiagnostics diagnostics, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
         => diagnostics.Context.SendAsync<string?>(
             $"{RedisCommand.LATENCY}{RespLiterals.Doctor}", flags.WithRetryCategory(RespServerRetry.NodeLocalRead), cancellationToken: cancellationToken);
 
-    /// <summary>LATENCY RESET: forget the recorded spikes, for some events or for all of them.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="eventNames">The events to forget; every event when empty.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <b>The empty case is a different command, not a degenerate one.</b> <c>LATENCY RESET</c> with no
-    /// event names resets everything, so it cannot be short-circuited to zero the way an empty
-    /// <c>SADD</c> can - and it is the overwhelmingly common call. Answers how many event time-series
-    /// were reset.
-    /// </remarks>
     public static ValueTask<long> LatencyResetAsync(
         this RespDiagnostics diagnostics,
         ReadOnlySpan<RedisValue> eventNames = default,
@@ -50,17 +26,6 @@ public static partial class Diagnostics
             : diagnostics.Context.SendAsync<long>(
                 $"{RedisCommand.LATENCY}{RespLiterals.Reset}{eventNames}", flags, cancellationToken: cancellationToken);
 
-    /// <summary>LATENCY RESET, the spelling: the caller's <see cref="string"/> names.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="eventNames">The events to forget; every event when null or empty.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <inheritdoc cref="LatencyResetAsync(RespDiagnostics, ReadOnlySpan{RedisValue}, CommandFlags, CancellationToken)" path="/remarks"/>
-    /// The names write through <see cref="EventNamesOperand"/> rather than being copied into a
-    /// <see cref="RedisValue"/> array first; <paramref name="eventNames"/> has no default so that a
-    /// bare <c>LatencyResetAsync()</c> still means the public span overload.
-    /// </remarks>
     internal static ValueTask<long> LatencyResetAsync(
         this RespDiagnostics diagnostics,
         string[]? eventNames,
@@ -72,11 +37,6 @@ public static partial class Diagnostics
             : diagnostics.Context.SendAsync<long>(
                 $"{RedisCommand.LATENCY}{RespLiterals.Reset}{new EventNamesOperand(eventNames)}", flags, cancellationToken: cancellationToken);
 
-    /// <summary>The event names of <c>LATENCY RESET</c>, written as they are.</summary>
-    /// <remarks>
-    /// An operand because the count is the caller's; this used to render a <c>RedisValue[]</c> in
-    /// <c>RedisServer</c> and splice it in.
-    /// </remarks>
     internal readonly struct EventNamesOperand(string[] eventNames) : IRespArgument
     {
         public void WriteTo(scoped ref RespRequestBuilder handler)
@@ -85,41 +45,6 @@ public static partial class Diagnostics
         }
     }
 
-    /// <summary>MEMORY DOCTOR: the server's own prose report on its memory use.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks><inheritdoc cref="LatencyDoctorAsync" path="/remarks"/></remarks>
-    public static ValueTask<string?> MemoryDoctorAsync(this RespDiagnostics diagnostics, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => diagnostics.Context.SendAsync<string?>(
-            $"{RedisCommand.MEMORY}{RespLiterals.Doctor}", flags.WithRetryCategory(RespServerRetry.NodeLocalRead), cancellationToken: cancellationToken);
-
-    /// <summary>MEMORY MALLOC-STATS: the allocator's own report, verbatim.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<string?> MemoryAllocatorStatsAsync(this RespDiagnostics diagnostics, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => diagnostics.Context.SendAsync<string?>(
-            $"{RedisCommand.MEMORY}{RespLiterals.MallocStats}", flags.WithRetryCategory(RespServerRetry.NodeLocalRead), cancellationToken: cancellationToken);
-
-    /// <summary>MEMORY PURGE: ask the allocator to release what it can.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask MemoryPurgeAsync(this RespDiagnostics diagnostics, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => diagnostics.Context.SendAsync(
-            $"{RedisCommand.MEMORY}{RespLiterals.Purge}", flags.WithRetryCategory(RespServerRetry.NodeLocalAdmin), cancellationToken: cancellationToken);
-
-    /// <summary>MEMORY STATS: the allocator's report, as the nested reply the server sends.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <b>Handed back as a <see cref="RedisResult"/> rather than modelled</b>, which is what the shipped
-    /// surface does and is right here: the reply is an open-ended, version-dependent key/value tree whose
-    /// contents change between server releases, so a type for it would be a type that goes stale. The
-    /// caller indexes what it recognises.
-    /// </remarks>
     public static ValueTask<RedisResult> MemoryStatsAsync(
         this RespDiagnostics diagnostics,
         CommandFlags flags = CommandFlags.None,
@@ -130,16 +55,6 @@ public static partial class Diagnostics
             RedisResultHandler.Instance,
             cancellationToken);
 
-    /// <summary>LASTSAVE: when the last successful save of the dataset finished.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <b>Converted here rather than by a handler</b>, because the reply is a plain unix-seconds integer
-    /// and inventing a <c>DateTime</c> handler for one command would put the conversion further from the
-    /// command that needs it. The fast path stays allocation-free: a synchronously-completed send is
-    /// converted inline rather than awaited.
-    /// </remarks>
     public static ValueTask<DateTime> LastSaveAsync(this RespDiagnostics diagnostics, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
     {
         var pending = diagnostics.Context.SendAsync<long>(
@@ -153,102 +68,6 @@ public static partial class Diagnostics
             => RedisBase.UnixEpoch.AddSeconds(await pending.ConfigureAwait(false));
     }
 
-    /// <summary>COMMAND COUNT: how many commands this server knows.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<long> CommandCountAsync(this RespDiagnostics diagnostics, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => diagnostics.Context.SendAsync<long>($"{RedisCommand.COMMAND}{RespLiterals.Count}", flags, cancellationToken: cancellationToken);
-
-    /// <summary>SHUTDOWN: ask the server to stop, with or without saving first.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="mode">Whether to save, not save, or leave it to the server's configuration.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <b>A command whose success looks like a failure</b>: a server that obeys stops, so the socket
-    /// closes and there is no <c>+OK</c> to read. The caller of this still sees that as a connection
-    /// fault - swallowing it here would hide a <c>SHUTDOWN</c> that was refused, which is the one outcome
-    /// worth knowing about - so the decision stays with
-    /// , which knows it asked.
-    /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode"/> is not a known mode.</exception>
-    internal static ValueTask ShutdownAsync(
-        this RespDiagnostics diagnostics,
-        ShutdownMode mode = ShutdownMode.Default,
-        CommandFlags flags = CommandFlags.None,
-        CancellationToken cancellationToken = default)
-        => mode switch
-        {
-            ShutdownMode.Default => diagnostics.Context.SendAsync(
-                $"{RedisCommand.SHUTDOWN}", flags, cancellationToken: cancellationToken),
-            ShutdownMode.Always => diagnostics.Context.SendAsync(
-                $"{RedisCommand.SHUTDOWN}{RespLiterals.Save}", flags, cancellationToken: cancellationToken),
-            ShutdownMode.Never => diagnostics.Context.SendAsync(
-                $"{RedisCommand.SHUTDOWN}{RespLiterals.NoSave}", flags, cancellationToken: cancellationToken),
-            _ => throw new ArgumentOutOfRangeException(nameof(mode)),
-        };
-
-    /// <summary>BGREWRITEAOF, BGSAVE or SAVE: ask the server to persist its dataset.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="type">Which kind of save to ask for.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <para>
-    /// <b>Three commands rather than one with a mode</b>, because that is what the server has, and the
-    /// two background ones answer a status line rather than <c>+OK</c> - which is checked rather than
-    /// ignored: "background saving started" is the difference between a save that is happening and a
-    /// server that said something else entirely. <c>ScalarSays</c> is the shipped check, shared.
-    /// </para>
-    /// <para>
-    /// <b>The caller gets no value back</b>, matching :
-    /// the only interesting outcome is "the server did not agree", and that arrives as an exception.
-    /// </para>
-    /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="type"/> is not a known save type.</exception>
-    internal static ValueTask SaveAsync(
-        this RespDiagnostics diagnostics,
-        SaveType type,
-        CommandFlags flags = CommandFlags.None,
-        CancellationToken cancellationToken = default)
-        => type switch
-        {
-            SaveType.BackgroundRewriteAppendOnlyFile => Discard(diagnostics.Context.SendAsync(
-                $"{RedisCommand.BGREWRITEAOF}", flags, SaveStartedHandler.Aof, cancellationToken)),
-            SaveType.BackgroundSave => Discard(diagnostics.Context.SendAsync(
-                $"{RedisCommand.BGSAVE}", flags, SaveStartedHandler.Rdb, cancellationToken)),
-#pragma warning disable CS0618 // SAVE is obsolete; IServer still offers it, so this still has to send it
-            SaveType.ForegroundSave => diagnostics.Context.SendAsync(
-                $"{RedisCommand.SAVE}", flags, cancellationToken: cancellationToken),
-#pragma warning restore CS0618
-            _ => throw new ArgumentOutOfRangeException(nameof(type)),
-        };
-
-    /// <summary>Await a typed send for its side effect, discarding the value.</summary>
-    /// <param name="pending">The send.</param>
-    private static async ValueTask Discard(ValueTask<bool> pending) => _ = await pending.ConfigureAwait(false);
-
-    /// <summary>ROLE: what this server is, and who is on the other side of the relationship.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <para>
-    /// <b>Null when the reply could not be read</b>, which is the shipped behaviour and the right one:
-    /// <c>ROLE</c> is how a client asks what a server IS, and inventing an answer for an unreadable reply
-    /// would be worse than admitting there isn't one.
-    /// </para>
-    /// <para>
-    /// <b>Not the same question as the handshake's <c>ROLE</c></b>, which this core already asks. That one
-    /// wants a routing fact - primary or replica, and which peers - and keeps it in the topology; this
-    /// hands the caller the whole modelled reply, replication offsets included. One command, two
-    /// consumers with different appetites.
-    /// </para>
-    /// <para>
-    /// <inheritdoc cref="CommandGetKeysArray" path="/remarks/node()[1]"/>
-    /// </para>
-    /// </remarks>
     internal static ValueTask<Role?> RoleAsync(
         this RespDiagnostics diagnostics,
         CommandFlags flags = CommandFlags.None,
@@ -256,22 +75,6 @@ public static partial class Diagnostics
         => diagnostics.Context.SendAsync(
             $"{RedisCommand.ROLE}", flags, RoleHandler.Instance, cancellationToken);
 
-    /// <summary>CLIENT LIST: every connection this server currently has, including this one.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <para>
-    /// <b>In the diagnostic group rather than a <c>Client</c> one</b>, because that is what the question
-    /// is: "what does this server see?". The other <c>CLIENT</c> verbs are a different kind of thing -
-    /// <c>SETNAME</c>/<c>SETINFO</c> and <c>TRACKING</c> are the handshake telling the server about US,
-    /// and <c>KILL</c> is administration - so a group named for the command word would collect things
-    /// that have nothing to do with each other.
-    /// </para>
-    /// <para>
-    /// <inheritdoc cref="CommandGetKeysArray" path="/remarks/node()[1]"/>
-    /// </para>
-    /// </remarks>
     internal static ValueTask<ClientInfo[]> ClientListArray(
         this RespDiagnostics diagnostics,
         CommandFlags flags = CommandFlags.None,
@@ -279,17 +82,6 @@ public static partial class Diagnostics
         => diagnostics.Context.SendAsync(
             $"{RedisCommand.CLIENT}{RespLiterals.List}", flags, ClientListHandler.Instance, cancellationToken);
 
-    /// <summary>CLUSTER NODES: the answering node's own view of the cluster, as the text it sends.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <b>Raw, because parsing it needs a server</b>: <c>ClusterConfiguration</c> is built against the node
-    /// that answered and the selection strategy, neither of which a context has. <c>RedisServer</c> parses it
-    /// and records it, as the handshake's caller does. Internal while the home of the cluster verbs is
-    /// undecided - this group takes them only so the port does not decide a public surface by accident.
-    /// A node-local read: the answer is that node's belief, so it is safe to replay against that node.
-    /// </remarks>
     internal static ValueTask<string?> ClusterNodesRaw(
         this RespDiagnostics diagnostics,
         CommandFlags flags = CommandFlags.None,
@@ -300,14 +92,6 @@ public static partial class Diagnostics
             RespHandlers.String,
             cancellationToken);
 
-    /// <summary>CLUSTER SLOTS: the answering node's slot map.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// The handshake's parser, so the public call and topology discovery cannot read the same reply two
-    /// ways. Internal for the reason <see cref="ClusterNodesRaw"/> gives.
-    /// </remarks>
     internal static ValueTask<ClusterSlotsResult?> ClusterSlots(
         this RespDiagnostics diagnostics,
         CommandFlags flags = CommandFlags.None,
@@ -318,145 +102,6 @@ public static partial class Diagnostics
             RespHandshake.ClusterSlotsHandler.Instance,
             cancellationToken);
 
-    /// <summary>COMMAND GETKEYS: which of a command's arguments the server considers keys.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="command">The command and its arguments, as they would be sent.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <b>Internal, because <see cref="RedisKey"/><c>[]</c> is the old spelling</b> - as with
-    /// <c>Config.GetArray</c>. The answer is also the server's opinion about a command this client may
-    /// not model at all, which is a surface question worth deciding on its own rather than during a port.
-    /// </remarks>
-    internal static ValueTask<RedisKey[]> CommandGetKeysArray(
-        this RespDiagnostics diagnostics,
-        ReadOnlySpan<RedisValue> command,
-        CommandFlags flags = CommandFlags.None,
-        CancellationToken cancellationToken = default)
-        => diagnostics.Context.SendAsync(
-            $"{RedisCommand.COMMAND}{RespLiterals.GetKeys}{command}", flags, RespHandlers.KeyArray, cancellationToken);
-
-    /// <summary>COMMAND LIST: the commands this server knows, optionally filtered.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="moduleName">List only the commands a module added.</param>
-    /// <param name="category">List only the commands in an ACL category.</param>
-    /// <param name="pattern">List only the commands matching a glob.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <para>
-    /// <b>At most one filter</b>, because <c>FILTERBY</c> takes one and the server would reject two. The
-    /// shipped surface offers all three as independent optional parameters and throws when more than one
-    /// is given, which this keeps: the signature it has to serve is already public.
-    /// </para>
-    /// <para>
-    /// <inheritdoc cref="CommandGetKeysArray" path="/remarks/node()[1]"/>
-    /// </para>
-    /// </remarks>
-    /// <exception cref="ArgumentException">More than one filter was given.</exception>
-    internal static ValueTask<string[]> CommandListArray(
-        this RespDiagnostics diagnostics,
-        RedisValue? moduleName = null,
-        RedisValue? category = null,
-        RedisValue? pattern = null,
-        CommandFlags flags = CommandFlags.None,
-        CancellationToken cancellationToken = default)
-    {
-        var filters = (moduleName is null ? 0 : 1) + (category is null ? 0 : 1) + (pattern is null ? 0 : 1);
-        if (filters > 1) throw new ArgumentException("More then one filter is not allowed");
-
-        var handler = RespHandlers.StringArray;
-        if (moduleName is { } module)
-        {
-            return diagnostics.Context.SendAsync(
-                $"{RedisCommand.COMMAND}{RespLiterals.List}{RespLiterals.FilterBy}{RespLiterals.Module}{module}",
-                flags,
-                handler,
-                cancellationToken);
-        }
-
-        if (category is { } acl)
-        {
-            return diagnostics.Context.SendAsync(
-                $"{RedisCommand.COMMAND}{RespLiterals.List}{RespLiterals.FilterBy}{RespLiterals.AclCat}{acl}",
-                flags,
-                handler,
-                cancellationToken);
-        }
-
-        if (pattern is { } glob)
-        {
-            return diagnostics.Context.SendAsync(
-                $"{RedisCommand.COMMAND}{RespLiterals.List}{RespLiterals.FilterBy}{RespLiterals.Pattern}{glob}",
-                flags,
-                handler,
-                cancellationToken);
-        }
-
-        return diagnostics.Context.SendAsync(
-            $"{RedisCommand.COMMAND}{RespLiterals.List}", flags, handler, cancellationToken);
-    }
-
-    /// <summary>ECHO: ask the server to say something back, as a round-trip check.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="message">What to send; the same thing comes back.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<RedisValue> EchoAsync(this RespDiagnostics diagnostics, RedisValue message, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => diagnostics.Context.SendAsync<RedisValue>($"{RedisCommand.ECHO}{message}", flags, cancellationToken: cancellationToken);
-
-    /// <summary>TIME: the server's own clock.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// The reply is a two-element array - seconds, then microseconds - so unlike <see cref="LastSaveAsync"/>
-    /// this one needs a reader rather than an arithmetic conversion. The microseconds are kept: asking a
-    /// server for its clock and rounding the answer to the second defeats most of the reasons to ask.
-    /// </remarks>
-    public static ValueTask<DateTime> TimeAsync(this RespDiagnostics diagnostics, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => diagnostics.Context.SendAsync($"{RedisCommand.TIME}", flags.WithRetryCategory(RespServerRetry.NodeLocalRead), ServerTimeHandler.Instance, cancellationToken);
-
-    /// <summary>SLOWLOG RESET: discard the recorded slow commands.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask ResetSlowLogAsync(this RespDiagnostics diagnostics, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => diagnostics.Context.SendAsync($"{RedisCommand.SLOWLOG}{RespLiterals.Reset}", flags, cancellationToken: cancellationToken);
-
-    /// <summary>SLOWLOG GET: the commands the server recorded as slow, newest first.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="count">How many entries to ask for; the server's own default when not positive.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <b>A non-positive <paramref name="count"/> omits the argument</b> rather than sending zero, which
-    /// is the shipped behaviour and is not the same thing: <c>SLOWLOG GET 0</c> asks for no entries,
-    /// where <c>SLOWLOG GET</c> asks for as many as the server volunteers.
-    /// </remarks>
-    public static ValueTask<CommandTrace[]> SlowLogAsync(
-        this RespDiagnostics diagnostics,
-        int count = 0,
-        CommandFlags flags = CommandFlags.None,
-        CancellationToken cancellationToken = default)
-        => count > 0
-            ? diagnostics.Context.SendAsync(
-                $"{RedisCommand.SLOWLOG}{RespLiterals.Get}{count}",
-                flags.WithRetryCategory(RespServerRetry.NodeLocalRead),
-                SlowLogHandler.Instance,
-                cancellationToken)
-            : diagnostics.Context.SendAsync(
-                $"{RedisCommand.SLOWLOG}{RespLiterals.Get}",
-                flags.WithRetryCategory(RespServerRetry.NodeLocalRead),
-                SlowLogHandler.Instance,
-                cancellationToken);
-
-    /// <summary>INFO: everything the server will say about itself, verbatim.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="section">One section, or every section when omitted.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks><inheritdoc cref="LatencyDoctorAsync" path="/remarks"/></remarks>
     public static ValueTask<string?> InfoRawAsync(
         this RespDiagnostics diagnostics,
         RedisValue section = default,
@@ -467,28 +112,6 @@ public static partial class Diagnostics
                 $"{RedisCommand.INFO}", flags.WithRetryCategory(RespServerRetry.NodeLocalRead), cancellationToken: cancellationToken)
             : diagnostics.Context.SendAsync<string?>(
                 $"{RedisCommand.INFO}{section}", flags.WithRetryCategory(RespServerRetry.NodeLocalRead), cancellationToken: cancellationToken);
-
-    /// <summary>INFO, grouped by the section headers the server writes into it.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="section">One section, or every section when omitted.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// <b>The grouping is the whole of the parse</b>, and it is shared with the shipped processor rather
-    /// than written twice: <c>INFO</c> is a text format with its own quirks - <c>#</c> headers, blank
-    /// lines, values containing colons - and two readers of it would be two chances to disagree about a
-    /// deployment's own description of itself. See <see cref="ParseInfo"/>.
-    /// </remarks>
-    public static ValueTask<IGrouping<string, KeyValuePair<string, string>>[]> InfoAsync(
-        this RespDiagnostics diagnostics,
-        RedisValue section = default,
-        CommandFlags flags = CommandFlags.None,
-        CancellationToken cancellationToken = default)
-        => section.IsNullOrEmpty
-            ? diagnostics.Context.SendAsync(
-                $"{RedisCommand.INFO}", flags.WithRetryCategory(RespServerRetry.NodeLocalRead), InfoHandler.Instance, cancellationToken)
-            : diagnostics.Context.SendAsync(
-                $"{RedisCommand.INFO}{section}", flags.WithRetryCategory(RespServerRetry.NodeLocalRead), InfoHandler.Instance, cancellationToken);
 
     /// <summary>Group an <c>INFO</c> payload by its <c>#</c> section headers.</summary>
     /// <param name="text">The reply, or null when the server said nothing.</param>
