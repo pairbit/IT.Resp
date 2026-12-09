@@ -1394,29 +1394,6 @@ namespace StackExchange.Redis
             return db;
         }
 
-        /// <summary>
-        /// Obtain an interactive connection to a database inside redis.
-        /// </summary>
-        /// <param name="db">The ID to get a database for.</param>
-        /// <param name="asyncState">The async state to pass into the resulting database.</param>
-        public IDatabase GetDatabase(int db = -1, object? asyncState = null)
-        {
-            db = ApplyDefaultDatabase(db);
-
-            // if there's no async-state, and the DB is suitable, we can hand out a re-used instance
-            return (asyncState == null && db <= MaxCachedDatabaseInstance)
-                ? GetCachedDatabaseInstance(db)
-                : Surface(db, asyncState);
-        }
-
-        /// <summary>A database over the new core's connections.</summary>
-        /// <remarks>
-        /// No fallback: there was one while the surface could still hand a command it had not moved to the shipped
-        /// <c>RedisDatabase</c>, and every member has moved; the old database went with the old core.
-        /// </remarks>
-        private IDatabase Surface(int database, object? asyncState)
-            => new RedisDatabase(Connections.GetDatabase(database), this, asyncState);
-
         private RespConnectionManager? _newCore;
 
         /// <summary>Pulse the core, which is what makes its timeout claim (<c>HeartbeatDriven</c>) true.</summary>
@@ -1450,24 +1427,6 @@ namespace StackExchange.Redis
                 var created = new RespConnectionManager(this);
                 return Interlocked.CompareExchange(ref _newCore, created, null) ?? created;
             }
-        }
-
-        // DB zero is stored separately, since 0-only is a massively common use-case
-        internal const int MaxCachedDatabaseInstance = 16; // 17 items - [0,16]
-        // Side note: "databases 16" is the default in redis.conf; happy to store one extra to get nice alignment etc
-        private IDatabase? dbCacheZero;
-        private IDatabase[]? dbCacheLow;
-        private IDatabase GetCachedDatabaseInstance(int db) // note that we already trust db here; only caller checks range
-        {
-            // Note: we don't need to worry about *always* returning the same instance.
-            // If two threads ask for db 3 at the same time, it is OK for them to get
-            // different instances, one of which (arbitrarily) ends up cached for later use.
-            if (db == 0)
-            {
-                return dbCacheZero ??= Surface(0, null);
-            }
-            var arr = dbCacheLow ??= new IDatabase[MaxCachedDatabaseInstance];
-            return arr[db - 1] ??= Surface(db, null);
         }
 
         /// <summary>

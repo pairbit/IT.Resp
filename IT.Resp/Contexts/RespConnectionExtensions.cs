@@ -36,19 +36,6 @@ namespace StackExchange.Redis
     public static class RespConnectionExtensions
     {
         /// <summary>
-        /// The context for a database on this connection: the entry point to the command groups.
-        /// </summary>
-        /// <param name="multiplexer">The connection.</param>
-        /// <param name="db">The database index; the connection's default when omitted.</param>
-        /// <param name="asyncState">The async-state to carry on tasks this context produces.</param>
-        /// <remarks>Equivalent to <c>multiplexer.GetDatabase(db, asyncState).Context</c>, which remains available.</remarks>
-        public static RespDatabaseContext GetDatabaseContext(this IConnectionMultiplexer multiplexer, int db = -1, object? asyncState = null)
-        {
-            if (multiplexer is null) throw new ArgumentNullException(nameof(multiplexer));
-            return multiplexer.GetDatabase(db, asyncState).Context;
-        }
-
-        /// <summary>
         /// The context for one server on this connection: the entry point to the server-scoped groups.
         /// </summary>
         /// <param name="multiplexer">The connection.</param>

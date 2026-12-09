@@ -54,14 +54,6 @@ namespace StackExchange.Redis.Protocol
         /// <summary>Reads a bulk string reply as a <see cref="string"/>; null stays null.</summary>
         public static IRespHandler<string?> String { get; } = DefaultHandlers.Instance;
 
-        /// <summary>Reads an array of scalars as <see cref="RedisKey"/>s; a nil array reads as empty.</summary>
-        /// <remarks>
-        /// <b>Internal, for the same reason <see cref="Values"/> is</b>: the array is the shape the
-        /// <see cref="IServer"/> and <see cref="IDatabase"/> signatures promise, and those are not going
-        /// anywhere. Here rather than privately beside each caller because <c>KEYS</c>,
-        /// <c>COMMAND GETKEYS</c> and the <c>SCAN</c> pages all want it, and three copies of one walk is
-        /// three chances for one of them to disagree about a nil reply.
-        /// </remarks>
         internal static IRespHandler<RedisKey[]> KeyArray { get; } = new KeyArrayHandler();
 
         /// <summary>Reads an array of scalars as <see cref="string"/>s; a nil array reads as empty.</summary>

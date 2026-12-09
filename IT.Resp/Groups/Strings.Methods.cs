@@ -364,13 +364,6 @@ public static partial class Strings
     /// <param name="flags">Command flags.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <param name="caller">The member to name if the condition is refused.</param>
-    /// <remarks>
-    /// <b>The caller's name travels because the error message carries it</b>, and the two surfaces spell
-    /// this differently: a context caller invoked <c>DeleteAsync</c>, an <see cref="IDatabase"/> caller
-    /// invoked <c>StringDeleteAsync</c>, and being told about a method you did not call is a poor error.
-    /// One rule, two names - rather than a second copy of the switch in the adapter, which would be free
-    /// to drift from this one.
-    /// </remarks>
     internal static ValueTask<bool> DeleteAsync(
         this RespStrings strings,
         RedisKey key,

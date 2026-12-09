@@ -13,17 +13,6 @@ public static partial class PubSub
 {
 }
 
-/// <summary>
-/// The pub/sub group: <c>target.PubSub.PublishAsync(...)</c>.
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>Only <c>PUBLISH</c> so far, and it is on the database surface rather than the subscriber one</b>
-/// because that is where <see cref="IDatabaseAsync.PublishAsync"/> has always lived. Subscribing is a
-/// different shape - it registers a handler and outlives the call - so it is not simply the next method
-/// in this file; it arrives when the subscriber surface moves.
-/// </para>
-/// </remarks>
 public readonly struct RespPubSub
 {
     /// <summary>Group the pub/sub commands of a context.</summary>

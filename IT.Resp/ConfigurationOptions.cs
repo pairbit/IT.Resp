@@ -1723,13 +1723,6 @@ namespace StackExchange.Redis
         /// </remarks>
         public CircuitBreaker? CircuitBreaker { get; set; }
 
-        /// <summary>
-        /// The retry policy used by <see cref="RetryPolicyDatabaseExtensions.WithRetry(IDatabaseAsync, RetryPolicy?)"/> for databases
-        /// obtained from this connection; when <c>null</c>, <see cref="RetryPolicy.Default"/> is used.
-        /// </summary>
-        /// <remarks>
-        /// For a member of a connection group, <see cref="MultiGroupOptions.RetryPolicy"/> applies instead.
-        /// </remarks>
         public RetryPolicy? RetryPolicy { get; set; }
 
         internal bool AllowSimulateConnectionFailure

@@ -5,38 +5,6 @@ using System.Threading.Tasks.Sources;
 
 namespace StackExchange.Redis
 {
-    /// <summary>
-    /// Carries <c>IRedisAsync.AsyncState</c> onto the tasks the new core hands back.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>This cannot come from the operation, and that is a property of the BCL rather than of this
-    /// design.</b> <see cref="Task.AsyncState"/> is set when a <see cref="Task"/> is constructed and is
-    /// immutable afterwards; <c>ValueTask&lt;T&gt;.AsTask()</c> exposes no state parameter, so a task
-    /// backed by an <c>IValueTaskSource</c> always reports <see langword="null"/>. The only sanctioned
-    /// way to get a task that carries state is to allocate one that was born with it -
-    /// <c>new TaskCompletionSource&lt;T&gt;(state)</c>.
-    /// </para>
-    /// <para>
-    /// <b>So state costs one object.</b> A pending command on our own operation, without state, gets the
-    /// operation's own promise task (<c>RespPayloadOperation&lt;T&gt;.AsTask</c>) - one object; with state it gets a
-    /// completion source born with it - two. Either way the bridge is also what marks a fault observed (see
-    /// <c>Bridge</c>), which <c>ValueTask.AsTask()</c> cannot do. A completed result allocates nothing without
-    /// state. The new <c>RespDatabaseContext</c> surface returns <c>ValueTask</c> and needs none of this; it
-    /// exists for <see cref="IDatabaseAsync"/>, which returns <see cref="Task"/>.
-    /// </para>
-    /// <para>
-    /// <b>Do not be tempted to stamp the state onto whatever <c>AsTask()</c> returns.</b> It is reachable
-    /// - <c>UnsafeAccessor</c> can write <c>Task.m_stateObject</c>, and this library already uses that
-    /// technique in <c>Delegates.cs</c> - and for a <i>pending</i> source it would even be correct and
-    /// cheaper, since the task returned is freshly allocated and nobody else holds it. But for an
-    /// already-completed value <c>AsTask()</c> may hand back the shared <c>Task.FromResult</c> cache
-    /// singleton, and stamping that corrupts an instance the entire process shares. There is no reliable
-    /// way to ask whether the task you were given is yours, so the completed path has to allocate
-    /// regardless - which is most of the saving gone. Left as a possible optimisation behind this one
-    /// helper, rather than spread across ~270 call sites.
-    /// </para>
-    /// </remarks>
     internal static class TaskBridge
     {
         /// <summary>Convert to a task, carrying the database's async state when there is one.</summary>
