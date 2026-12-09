@@ -15,19 +15,6 @@ namespace StackExchange.Redis
         /// <summary>The async state carried by tasks this database produces.</summary>
         public object? AsyncState => asyncState;
 
-        /// <summary>Whether a cursor-based scan can make progress through this database.</summary>
-        /// <remarks>
-        /// False for a batch or a transaction, and that is a property of <c>SCAN</c> rather than of those
-        /// types: the cursor that asks for page two is read out of page one's <i>reply</i>, and neither
-        /// has been sent when the enumeration starts. The shipped surface inherits <c>RedisDatabase</c>'s
-        /// implementation here and so offers a scan that cannot advance; refusing is the better answer.
-        /// </remarks>
-        private protected virtual bool CanScan => true;
-
-        private protected static NotSupportedException NoScanning() => new(
-            "A cursor-based scan cannot run inside a batch or transaction: the cursor for every page after "
-            + "the first is read from the previous page's reply, which has not been sent yet.");
-
         /// <inheritdoc/>
         public IConnectionMultiplexer Multiplexer => multiplexer;
 
