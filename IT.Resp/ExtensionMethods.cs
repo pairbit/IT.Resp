@@ -40,7 +40,6 @@ namespace StackExchange.Redis
             {
                 null => throw new ArgumentNullException(nameof(multiplexer)),
                 IInternalConnectionMultiplexer muxer => muxer.ReauthenticateAsync(options, flags),
-                Availability.MultiGroupMultiplexer group => group.ReauthenticateAsync(options, flags),
                 _ => throw new NotSupportedException($"Reauthentication is not supported by {multiplexer.GetType().FullName}."),
             };
 

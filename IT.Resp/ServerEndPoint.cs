@@ -1001,12 +1001,23 @@ namespace StackExchange.Redis
         {
             try
             {
-                LatencyTicks = ConnectionGroupMember.ToLatencyTicks(DateTime.UtcNow - startTime);
+                LatencyTicks = ToLatencyTicks(DateTime.UtcNow - startTime);
             }
             catch (Exception ex)
             {
                 Debug.WriteLine(ex.Message);
             }
+        }
+
+        internal static uint ToLatencyTicks(TimeSpan latency)
+        {
+            long ticks = latency.Ticks;
+            if (ticks <= 0)
+            {
+                return 0;
+            }
+
+            return ticks > uint.MaxValue ? uint.MaxValue : (uint)ticks;
         }
 
         internal uint LatencyTicks { get; private set; } = uint.MaxValue;

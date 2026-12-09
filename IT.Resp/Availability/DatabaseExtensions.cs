@@ -117,7 +117,6 @@ public static class DatabaseExtensions
     // callers may implement or mock, so every step here degrades to the default rather than assuming a type
     private static RetryPolicy ResolveRetryPolicy(IConnectionMultiplexer? multiplexer) => multiplexer switch
     {
-        IConnectionGroup group => group.Options.RetryPolicy,
         IInternalConnectionMultiplexer muxer => muxer.RawConfig.RetryPolicy ?? RetryPolicy.Default,
         _ => RetryPolicy.Default,
     };
