@@ -270,22 +270,6 @@ namespace StackExchange.Redis
             => StringIncrementAsync(key, -value, flags);
 
         /// <inheritdoc/>
-        public StringIncrementResult<long> StringIncrement(RedisKey key, long value, Expiration expiry, long? lowerBound = null, long? upperBound = null, IncrementOptions options = IncrementOptions.None, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Strings.IncrementAsync(key, value, expiry, lowerBound, upperBound, options, flags));
-
-        /// <inheritdoc/>
-        public Task<StringIncrementResult<long>> StringIncrementAsync(RedisKey key, long value, Expiration expiry, long? lowerBound = null, long? upperBound = null, IncrementOptions options = IncrementOptions.None, CommandFlags flags = CommandFlags.None)
-            => _inner.Strings.IncrementAsync(key, value, expiry, lowerBound, upperBound, options, flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
-        public StringIncrementResult<double> StringIncrement(RedisKey key, double value, Expiration expiry, double? lowerBound = null, double? upperBound = null, IncrementOptions options = IncrementOptions.None, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Strings.IncrementAsync(key, value, expiry, lowerBound, upperBound, options, flags));
-
-        /// <inheritdoc/>
-        public Task<StringIncrementResult<double>> StringIncrementAsync(RedisKey key, double value, Expiration expiry, double? lowerBound = null, double? upperBound = null, IncrementOptions options = IncrementOptions.None, CommandFlags flags = CommandFlags.None)
-            => _inner.Strings.IncrementAsync(key, value, expiry, lowerBound, upperBound, options, flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
         public string? StringLongestCommonSubsequence(RedisKey first, RedisKey second, CommandFlags flags = CommandFlags.None)
             => Wait(Blocking.Strings.LongestCommonSubsequenceAsync(first, second, flags));
 

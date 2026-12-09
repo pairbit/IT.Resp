@@ -532,8 +532,6 @@ namespace StackExchange.Redis.Protocol
             IRespHandler<DateTime?>,
             IRespHandler<RedisValue[]>,
             IRespHandler<ReadOnlyLease<RedisValue>>,
-            IRespHandler<StringIncrementResult<double>>,
-            IRespHandler<StringIncrementResult<long>>,
             IRespHandler<ValueCondition?>,
             IRespHandler<bool>,
             IRespHandler<bool[]>,
@@ -758,19 +756,6 @@ namespace StackExchange.Redis.Protocol
                     : throw new RespException("Unexpected DIGEST reply.");
             }
 
-            StringIncrementResult<long> IRespHandler<StringIncrementResult<long>>.Parse(ref RespReader reader)
-            {
-                // [value, applied-increment]; under a bound the second is not the one that was asked for
-                if (reader.IsAggregate
-                    && reader.TryMoveNext() && reader.IsScalar && reader.TryReadInt64(out var value)
-                    && reader.TryMoveNext() && reader.IsScalar && reader.TryReadInt64(out var applied))
-                {
-                    return new StringIncrementResult<long>(value, applied);
-                }
-
-                throw new RespException("Unexpected INCREX reply.");
-            }
-
             Lease<long?> IRespHandler<Lease<long?>>.Parse(ref RespReader reader)
             {
                 // BITFIELD's reply: a flat array with one element per sub-operation, nil where
@@ -830,18 +815,6 @@ namespace StackExchange.Redis.Protocol
             {
                 return reader.ReadPastArray(Elements.Persist, scalar: true) ?? Array.Empty<PersistResult>();
             }
-
-            StringIncrementResult<double> IRespHandler<StringIncrementResult<double>>.Parse(ref RespReader reader)
-            {
-                if (reader.IsAggregate
-                    && reader.TryMoveNext() && reader.IsScalar && reader.TryReadDouble(out var value)
-                    && reader.TryMoveNext() && reader.IsScalar && reader.TryReadDouble(out var applied))
-                {
-                    return new StringIncrementResult<double>(value, applied);
-                }
-
-                throw new RespException("Unexpected INCREX reply.");
-            }
         }
 
         private sealed class SuccessHandler : IRespHandler<bool>
@@ -855,8 +828,6 @@ namespace StackExchange.Redis.Protocol
 
         // ---- one-command shapes; reachable through Inbuilt<T>, deliberately not named above ----
         private static readonly IRespHandler<ValueCondition?> s_digest = DefaultHandlers.Instance;
-        private static readonly IRespHandler<StringIncrementResult<long>> s_incrementInt64 = DefaultHandlers.Instance;
-        private static readonly IRespHandler<StringIncrementResult<double>> s_incrementDouble = DefaultHandlers.Instance;
         private static readonly IRespHandler<Lease<long?>> s_nullableInt64Lease = DefaultHandlers.Instance;
         private static readonly IRespHandler<long[]> s_int64Array = DefaultHandlers.Instance;
         private static readonly IRespHandler<ExpireResult[]> s_expireResults = DefaultHandlers.Instance;
