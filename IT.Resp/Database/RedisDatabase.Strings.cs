@@ -269,22 +269,6 @@ namespace StackExchange.Redis
         public Task<double> StringDecrementAsync(RedisKey key, double value, CommandFlags flags = CommandFlags.None)
             => StringIncrementAsync(key, -value, flags);
 
-        /// <inheritdoc/>
-        public string? StringLongestCommonSubsequence(RedisKey first, RedisKey second, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Strings.LongestCommonSubsequenceAsync(first, second, flags));
-
-        /// <inheritdoc/>
-        public Task<string?> StringLongestCommonSubsequenceAsync(RedisKey first, RedisKey second, CommandFlags flags = CommandFlags.None)
-            => _inner.Strings.LongestCommonSubsequenceAsync(first, second, flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
-        public long StringLongestCommonSubsequenceLength(RedisKey first, RedisKey second, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Strings.LongestCommonSubsequenceLengthAsync(first, second, flags));
-
-        /// <inheritdoc/>
-        public Task<long> StringLongestCommonSubsequenceLengthAsync(RedisKey first, RedisKey second, CommandFlags flags = CommandFlags.None)
-            => _inner.Strings.LongestCommonSubsequenceLengthAsync(first, second, flags).AsTask(AsyncState, flags);
-
         /// <summary>
         /// The old surface throws on a null array where a span would quietly be empty; keep throwing,
         /// because "you passed null" and "you passed nothing" are different mistakes.

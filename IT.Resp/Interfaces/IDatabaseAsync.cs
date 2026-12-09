@@ -93,12 +93,6 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="IDatabase.StringLength(RedisKey, CommandFlags)"/>
         Task<long> StringLengthAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="IDatabase.StringLongestCommonSubsequence(RedisKey, RedisKey, CommandFlags)"/>
-        Task<string?> StringLongestCommonSubsequenceAsync(RedisKey first, RedisKey second, CommandFlags flags = CommandFlags.None);
-
-        /// t<inheritdoc cref="IDatabase.StringLongestCommonSubsequenceLength(RedisKey, RedisKey, CommandFlags)"/>
-        Task<long> StringLongestCommonSubsequenceLengthAsync(RedisKey first, RedisKey second, CommandFlags flags = CommandFlags.None);
-
         /// <inheritdoc cref="StringSetAsync(RedisKey, RedisValue, TimeSpan?, bool, When, CommandFlags)"/>
         [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
         Task<bool> StringSetAsync(RedisKey key, RedisValue value, TimeSpan? expiry, When when);

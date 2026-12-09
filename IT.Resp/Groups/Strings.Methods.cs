@@ -1,11 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
-using System.Runtime.CompilerServices;
-using System.Threading;
-using System.Threading.Tasks;
-using RESPite;
-using RESPite.Messages;
+﻿using RESPite.Messages;
 using StackExchange.Redis.Protocol;
 
 namespace StackExchange.Redis;
@@ -580,26 +573,6 @@ public static partial class Strings
         => strings.Context.SendAsync<double>(
             $"{RedisCommand.INCRBYFLOAT}{key}{value}", flags, cancellationToken: cancellationToken);
 
-    /// <summary>LCS: the longest common subsequence of two keys' values.</summary>
-    /// <param name="strings">The string command group.</param>
-    /// <param name="first">The first key.</param>
-    /// <param name="second">The second key.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<string?> LongestCommonSubsequenceAsync(this RespStrings strings, RedisKey first, RedisKey second, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => strings.Context.SendAsync<string?>(
-            $"{RedisCommand.LCS}{first}{second}", flags, cancellationToken: cancellationToken);
-
-    /// <summary>LCS ... LEN: the length of the longest common subsequence, without transferring it.</summary>
-    /// <param name="strings">The string command group.</param>
-    /// <param name="first">The first key.</param>
-    /// <param name="second">The second key.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<long> LongestCommonSubsequenceLengthAsync(this RespStrings strings, RedisKey first, RedisKey second, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => strings.Context.SendAsync<long>(
-            $"{RedisCommand.LCS}{first}{second}{RespLiterals.Len}", flags, cancellationToken: cancellationToken);
-
     /// <summary>
     /// Reject a condition this command has no spelling for, reusing <c>ValueCondition</c>'s own
     /// message so the two surfaces say the same thing.
@@ -609,27 +582,5 @@ public static partial class Strings
     {
         when.ThrowInvalidOperation(operation);
         return default!; // not reached; ThrowInvalidOperation always throws
-    }
-
-    /// <summary>The <c>SATURATE</c> token, or nothing; an unknown option is a mistake, not a no-op.</summary>
-    private static RespFragment AsFragment(IncrementOptions options) => options switch
-    {
-        IncrementOptions.None => default, // a zero-argument fragment: written, contributes nothing
-        IncrementOptions.Saturate => RespLiterals.Saturate,
-        _ => throw new ArgumentOutOfRangeException(nameof(options)),
-    };
-
-    /// <summary>
-    /// The expirations <c>INCREX</c> has no spelling for. Mirrors <c>RedisDatabase.ValidateStringIncrementExpiry</c>,
-    /// which is the same list for the same command.
-    /// </summary>
-    private static void ValidateIncrementExpiry(Expiration expiry)
-    {
-        if (expiry.IsKeepTtl) throw new ArgumentException("KEEPTTL is not supported by this operation.", nameof(expiry));
-        if (expiry.IsPersist) throw new ArgumentException("PERSIST is not supported by this operation.", nameof(expiry));
-        if (expiry.IsExpireIfNotExists && !(expiry.IsAbsolute || expiry.IsRelative))
-        {
-            throw new ArgumentException("ENX requires EX, PX, EXAT, or PXAT.", nameof(expiry));
-        }
     }
 }
