@@ -17,13 +17,3 @@ public enum StringIndexType
     /// </summary>
     Bit,
 }
-
-internal static class StringIndexTypeExtensions
-{
-    internal static RedisValue ToLiteral(this StringIndexType indexType) => indexType switch
-    {
-        StringIndexType.Bit => RedisLiterals.BIT,
-        StringIndexType.Byte => RedisLiterals.BYTE,
-        _ => throw new ArgumentOutOfRangeException(nameof(indexType)),
-    };
-}
