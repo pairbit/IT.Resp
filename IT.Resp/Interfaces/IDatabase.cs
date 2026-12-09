@@ -461,17 +461,6 @@ namespace StackExchange.Redis
         RedisValue[] ListLeftPop(RedisKey key, long count, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
-        /// Removes and returns at most <paramref name="count"/> elements from the first non-empty list in <paramref name="keys"/>.
-        /// Starts on the left side of the list.
-        /// </summary>
-        /// <param name="keys">The keys to look through for elements to pop.</param>
-        /// <param name="count">The maximum number of elements to pop from the list.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>A span of contiguous elements from the list, or <see cref="ListPopResult.Null"/> if no non-empty lists are found.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/lmpop"/></remarks>
-        ListPopResult ListLeftPop(RedisKey[] keys, long count, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// Scans through the list stored at <paramref name="key"/> looking for <paramref name="element"/>, returning the 0-based
         /// index of the first matching element.
         /// </summary>
@@ -637,17 +626,6 @@ namespace StackExchange.Redis
         /// <returns>Array of values that were popped, or <see langword="null"/> if the key doesn't exist.</returns>
         /// <remarks><seealso href="https://redis.io/commands/rpop"/></remarks>
         RedisValue[] ListRightPop(RedisKey key, long count, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Removes and returns at most <paramref name="count"/> elements from the first non-empty list in <paramref name="keys"/>.
-        /// Starts on the right side of the list.
-        /// </summary>
-        /// <param name="keys">The keys to look through for elements to pop.</param>
-        /// <param name="count">The maximum number of elements to pop from the list.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>A span of contiguous elements from the list, or <see cref="ListPopResult.Null"/> if no non-empty lists are found.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/lmpop"/></remarks>
-        ListPopResult ListRightPop(RedisKey[] keys, long count, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
         /// Atomically returns and removes the last element (tail) of the list stored at source, and pushes the element at the first element (head) of the list stored at destination.

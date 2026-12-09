@@ -227,27 +227,6 @@ public static partial class Lists
             RespHandlers.ValueWindowHandler.Lease,
             cancellationToken: cancellationToken);
 
-    /// <summary>LMPOP: take from the first of several keys that has anything.</summary>
-    /// <param name="lists">The list command group.</param>
-    /// <param name="keys">The keys to try, in order.</param>
-    /// <param name="count">How many to take from whichever key answers.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// The result carries which key answered, since the caller asked about several.
-    /// </remarks>
-    public static ValueTask<ListPopResult> LeftPopAsync(this RespLists lists, ReadOnlySpan<RedisKey> keys, long count, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => MultiPop(lists, keys, count, left: true, flags, cancellationToken);
-
-    /// <inheritdoc cref="Lists.LeftPopAsync(RespLists, ReadOnlySpan{RedisKey}, long, CommandFlags, CancellationToken)"/>
-    /// <param name="lists">The list command group.</param>
-    /// <param name="keys">The keys to try, in order.</param>
-    /// <param name="count">How many to take from whichever key answers.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<ListPopResult> RightPopAsync(this RespLists lists, ReadOnlySpan<RedisKey> keys, long count, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => MultiPop(lists, keys, count, left: false, flags, cancellationToken);
-
     // ---- moves and edits ---------------------------------------------------------------------------
 
     /// <summary>LMOVE: take one element from one end of a list and put it on an end of another.</summary>
@@ -595,25 +574,6 @@ public static partial class Lists
         When.Exists => left ? RedisCommand.LPUSHX : RedisCommand.RPUSHX,
         _ => throw new ArgumentOutOfRangeException(nameof(when), when, "This command supports Always and Exists only."),
     };
-
-    /// <summary>LMPOP, whose only difference between ends is one token.</summary>
-    private static ValueTask<ListPopResult> MultiPop(RespLists lists, ReadOnlySpan<RedisKey> keys, long count, bool left, CommandFlags flags, CancellationToken cancellationToken)
-    {
-        if (keys.IsEmpty) throw new ArgumentOutOfRangeException(nameof(keys), "keys must have a size of at least 1");
-
-        var end = left ? RespLiterals.Left : RespLiterals.Right;
-
-        // COUNT is always written, where the old builder omits it at 1. Both are valid and mean the
-        // same thing; one shape is worth more than four bytes, and it matches ZMPOP next door.
-        // Note what does NOT work: a RedisValue.Null in the hole to "skip" the number. A null value
-        // still writes an ARGUMENT - an empty bulk string - so that would send `LMPOP 1 k LEFT ""`,
-        // which the server rejects. Omitting an operand means writing no token at all, which is what
-        // a zero-argument fragment is for.
-        return lists.Context.SendAsync<ListPopResult>(
-            $"{RedisCommand.LMPOP}{keys.Length}{keys}{end}{RespLiterals.Count}{count}",
-            flags,
-            cancellationToken: cancellationToken);
-    }
 
     private static RespFragment AsFragment(ListSide side) => side switch
     {

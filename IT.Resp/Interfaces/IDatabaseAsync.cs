@@ -131,9 +131,6 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="IDatabase.ListLeftPop(RedisKey, long, CommandFlags)"/>
         Task<RedisValue[]> ListLeftPopAsync(RedisKey key, long count, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="IDatabase.ListLeftPop(RedisKey[], long, CommandFlags)"/>
-        Task<ListPopResult> ListLeftPopAsync(RedisKey[] keys, long count, CommandFlags flags = CommandFlags.None);
-
         /// <inheritdoc cref="IDatabase.ListPosition(RedisKey, RedisValue, long, long, CommandFlags)"/>
         Task<long> ListPositionAsync(RedisKey key, RedisValue element, long rank = 1, long maxLength = 0, CommandFlags flags = CommandFlags.None);
 
@@ -171,9 +168,6 @@ namespace StackExchange.Redis
 
         /// <inheritdoc cref="IDatabase.ListRightPop(RedisKey, long, CommandFlags)"/>
         Task<RedisValue[]> ListRightPopAsync(RedisKey key, long count, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.ListRightPop(RedisKey[], long, CommandFlags)"/>
-        Task<ListPopResult> ListRightPopAsync(RedisKey[] keys, long count, CommandFlags flags = CommandFlags.None);
 
         /// <inheritdoc cref="IDatabase.ListRightPopLeftPush(RedisKey, RedisKey, CommandFlags)"/>
         Task<RedisValue> ListRightPopLeftPushAsync(RedisKey source, RedisKey destination, CommandFlags flags = CommandFlags.None);

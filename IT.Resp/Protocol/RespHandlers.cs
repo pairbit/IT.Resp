@@ -525,7 +525,6 @@ namespace StackExchange.Redis.Protocol
             IRespHandler<ReadOnlyLease<PersistResult>>,
             IRespHandler<ReadOnlyLease<byte>?>,
             IRespHandler<ReadOnlyLease<long?>>,
-            IRespHandler<ListPopResult>,
             IRespHandler<RedisValue>,
             IRespHandler<RedisKey>,
             IRespHandler<RedisType>,
@@ -643,13 +642,6 @@ namespace StackExchange.Redis.Protocol
             /// <remarks>BITFIELD replies nil for an operation skipped by OVERFLOW FAIL, hence nullable.</remarks>
             ReadOnlyLease<long?> IRespHandler<ReadOnlyLease<long?>>.Parse(ref RespReader reader)
                 => ReadScalarLease(ref reader, Elements.NullableInt64);
-
-            ListPopResult IRespHandler<ListPopResult>.Parse(ref RespReader reader)
-            {
-                return ListPopResult.TryRead(ref reader, out var result)
-                    ? result
-                    : throw new RespException("Unexpected LMPOP reply.");
-            }
 
             // the window shape is registered HERE, not just on ValueWindowHandler, because Inbuilt<T> asks
             // this object and nothing else: a handler that is not on the defaults is reachable only by

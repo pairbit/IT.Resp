@@ -3,22 +3,6 @@ using System.Threading.Tasks;
 
 namespace StackExchange.Redis
 {
-    /// <content>
-    /// The list commands, where they have moved to the RESP context surface.
-    /// </content>
-    /// <remarks>
-    /// <para>
-    /// <c>ListRightPopLeftPush</c> is the interesting adapter here: the group has no method of its own for
-    /// it, because <c>RPOPLPUSH</c> is exactly <c>LMOVE src dst RIGHT LEFT</c>. Naming both sides is the
-    /// whole of the translation, which is the same trick <c>StringGetSet</c> plays against
-    /// <c>SET ... GET</c>.
-    /// </para>
-    /// <para>
-    /// <c>ListPopResult</c> is handed through unchanged for now: it exposes a <c>RedisValue[]</c>, so it is
-    /// one of the three composite result types that keep an array inside an otherwise array-free surface.
-    /// That is a shape decision rather than a mechanical one, and it is deliberately not being made here.
-    /// </para>
-    /// </remarks>
     internal partial class RedisDatabase
     {
         /// <inheritdoc/>
@@ -145,22 +129,6 @@ namespace StackExchange.Redis
         /// <inheritdoc/>
         public Task<RedisValue[]> ListRightPopAsync(RedisKey key, long count, CommandFlags flags = CommandFlags.None)
             => _inner.Lists.RightPopArray(key, count, flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
-        public ListPopResult ListLeftPop(RedisKey[] keys, long count, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Lists.LeftPopAsync(Required(keys, nameof(keys)), count, flags));
-
-        /// <inheritdoc/>
-        public Task<ListPopResult> ListLeftPopAsync(RedisKey[] keys, long count, CommandFlags flags = CommandFlags.None)
-            => _inner.Lists.LeftPopAsync(Required(keys, nameof(keys)), count, flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
-        public ListPopResult ListRightPop(RedisKey[] keys, long count, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Lists.RightPopAsync(Required(keys, nameof(keys)), count, flags));
-
-        /// <inheritdoc/>
-        public Task<ListPopResult> ListRightPopAsync(RedisKey[] keys, long count, CommandFlags flags = CommandFlags.None)
-            => _inner.Lists.RightPopAsync(Required(keys, nameof(keys)), count, flags).AsTask(AsyncState, flags);
 
         // ---- moves and edits ---------------------------------------------------------------------------
 
