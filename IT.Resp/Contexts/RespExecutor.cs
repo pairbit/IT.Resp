@@ -1013,39 +1013,6 @@ namespace StackExchange.Redis
             CancellationToken cancellationToken = default)
             => SendAsync(context.Raw, ref request, flags, cancellationToken);
 
-        /// <summary>Compose and send, from a server context.</summary>
-        /// <typeparam name="TResult">The type the reply is read as.</typeparam>
-        /// <param name="context">The context to send through.</param>
-        /// <param name="request">The command, written as an interpolated string.</param>
-        /// <param name="flags">The command's flags.</param>
-        /// <param name="handler">Reads the reply; the inbuilt handler for <typeparamref name="TResult"/> when omitted.</param>
-        /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-        public static ValueTask<TResult> SendAsync<TResult>(
-            this RespServerContext context,
-            [InterpolatedStringHandlerArgument(nameof(context))] ref RespRequestBuilder request,
-            CommandFlags flags = CommandFlags.None,
-            IRespHandler<TResult>? handler = null,
-            CancellationToken cancellationToken = default)
-            => SendAsync(context.Raw, ref request, flags, handler, cancellationToken);
-
-        /// <inheritdoc cref="SendAsync{TResult}(RespContext, ref RespRequestBuilder, CommandFlags, IRespHandler{TResult}, CancellationToken)"/>
-        /// <param name="context">The context to send through.</param>
-        /// <param name="request">The command, written as an interpolated string.</param>
-        /// <param name="flags">The command's flags.</param>
-        /// <param name="handler">Turns the reply into a result; omit for the built-in one.</param>
-        /// <param name="cancellationToken">Reserved; must not be cancellable yet.</param>
-        public static TResult Send<TResult>(
-            this RespContext context,
-            [InterpolatedStringHandlerArgument(nameof(context))] ref RespRequestBuilder request,
-            CommandFlags flags,
-            IRespHandler<TResult>? handler = null,
-            CancellationToken cancellationToken = default)
-        {
-            DemandCancellable(context, ref request, cancellationToken);
-            var frame = request.Complete();
-            return Send(context, ref frame, flags, handler, cancellationToken);
-        }
-
         /// <summary>Whether a send through <paramref name="context"/> should block, rather than go the asynchronous way.</summary>
         /// <remarks>
         /// <b>Asked of the executor as well as the context</b>, because not every executor can: one that queues
