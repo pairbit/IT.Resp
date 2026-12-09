@@ -202,19 +202,6 @@ namespace StackExchange.Redis
             slave_read_only = RedisValue.FromRaw("slave-read-only"u8),
             timeout = RedisValue.FromRaw("timeout"u8),
             yes = RedisValue.FromRaw("yes"u8);
-
-        internal static RedisValue Get(Bitwise operation) => operation switch
-        {
-            Bitwise.And => AND,
-            Bitwise.Or => OR,
-            Bitwise.Xor => XOR,
-            Bitwise.Not => NOT,
-            Bitwise.Diff => DIFF,
-            Bitwise.Diff1 => DIFF1,
-            Bitwise.AndOr => ANDOR,
-            Bitwise.One => ONE,
-            _ => throw new ArgumentOutOfRangeException(nameof(operation)),
-        };
     }
 #pragma warning restore SA1310 // Field names should not contain underscore
 #pragma warning restore SA1311 // Static readonly fields should begin with upper-case letter
