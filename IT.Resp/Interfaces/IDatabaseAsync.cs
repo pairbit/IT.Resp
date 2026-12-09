@@ -1,19 +1,11 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Diagnostics.CodeAnalysis;
+﻿using System.ComponentModel;
 using System.Net;
-using System.Threading.Tasks;
-using RESPite;
 
 // ReSharper disable once CheckNamespace
 namespace StackExchange.Redis
 {
     public partial interface IDatabaseAsync : IRedisAsync, IRespKeyspaceTarget
     {
-        /// <inheritdoc cref="IDatabase.Database" />
-        int Database { get; }
-
         /// <summary>
         /// Indicates whether the instance can communicate with the server (resolved using the supplied key and optional flags).
         /// </summary>

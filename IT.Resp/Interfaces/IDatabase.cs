@@ -9,389 +9,61 @@ namespace StackExchange.Redis
     /// </summary>
     public partial interface IDatabase : IRedis, IDatabaseAsync, IRespKeyspaceTarget
     {
-        /// <summary>
-        /// The numeric identifier of this database.
-        /// </summary>
-        new int Database { get; }
-
-        /// <summary>
-        /// Indicate exactly which redis server we are talking to.
-        /// </summary>
-        /// <param name="key">The key to check.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The endpoint serving the key.</returns>
         EndPoint? IdentifyEndpoint(RedisKey key = default, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Returns if key exists.
-        /// </summary>
-        /// <param name="key">The key to check.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if the key exists. <see langword="false"/> if the key does not exist.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/exists"/></remarks>
-        bool KeyExists(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Indicates how many of the supplied keys exists.
-        /// </summary>
-        /// <param name="keys">The keys to check.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The number of keys that existed.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/exists"/></remarks>
-        long KeyExists(RedisKey[] keys, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Set a timeout on <paramref name="key"/>.
-        /// After the timeout has expired, the key will automatically be deleted.
-        /// A key with an associated timeout is said to be volatile in Redis terminology.
-        /// </summary>
-        /// <param name="key">The key to set the expiration for.</param>
-        /// <param name="expiry">The timeout to set.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if the timeout was set. <see langword="false"/> if key does not exist or the timeout could not be set.</returns>
-        /// <remarks>
-        /// If key is updated before the timeout has expired, then the timeout is removed as if the PERSIST command was invoked on key.
-        /// <para>
-        /// For Redis versions &lt; 2.1.3, existing timeouts cannot be overwritten.
-        /// So, if key already has an associated timeout, it will do nothing and return 0.
-        /// </para>
-        /// <para>
-        /// Since Redis 2.1.3, you can update the timeout of a key.
-        /// It is also possible to remove the timeout using the PERSIST command.
-        /// See the page on key expiry for more information.
-        /// </para>
-        /// <para>
-        /// See
-        /// <seealso href="https://redis.io/commands/expire"/>,
-        /// <seealso href="https://redis.io/commands/pexpire"/>,
-        /// <seealso href="https://redis.io/commands/persist"/>.
-        /// </para>
-        /// </remarks>
         [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
         bool KeyExpire(RedisKey key, TimeSpan? expiry, CommandFlags flags);
 
-        /// <summary>
-        /// Set a timeout on <paramref name="key"/>.
-        /// After the timeout has expired, the key will automatically be deleted.
-        /// A key with an associated timeout is said to be volatile in Redis terminology.
-        /// </summary>
-        /// <param name="key">The key to set the expiration for.</param>
-        /// <param name="expiry">The timeout to set.</param>
-        /// <param name="when">In Redis 7+, we can choose under which condition the expiration will be set using <see cref="ExpireWhen"/>.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if the timeout was set. <see langword="false"/> if key does not exist or the timeout could not be set.</returns>
-        /// <remarks>
-        /// See
-        /// <seealso href="https://redis.io/commands/expire"/>,
-        /// <seealso href="https://redis.io/commands/pexpire"/>.
-        /// </remarks>
         bool KeyExpire(RedisKey key, TimeSpan? expiry, ExpireWhen when = ExpireWhen.Always, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Set a timeout on <paramref name="key"/>.
-        /// After the timeout has expired, the key will automatically be deleted.
-        /// A key with an associated timeout is said to be volatile in Redis terminology.
-        /// </summary>
-        /// <param name="key">The key to set the expiration for.</param>
-        /// <param name="expiry">The exact date to expiry to set.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if the timeout was set. <see langword="false"/> if key does not exist or the timeout could not be set.</returns>
-        /// <remarks>
-        /// If key is updated before the timeout has expired, then the timeout is removed as if the PERSIST command was invoked on key.
-        /// <para>
-        /// For Redis versions &lt; 2.1.3, existing timeouts cannot be overwritten.
-        /// So, if key already has an associated timeout, it will do nothing and return 0.
-        /// </para>
-        /// <para>
-        /// Since Redis 2.1.3, you can update the timeout of a key.
-        /// It is also possible to remove the timeout using the PERSIST command.
-        /// See the page on key expiry for more information.
-        /// </para>
-        /// <para>
-        /// See
-        /// <seealso href="https://redis.io/commands/expireat"/> or
-        /// <seealso href="https://redis.io/commands/pexpireat"/> or
-        /// <seealso href="https://redis.io/commands/persist"/>.
-        /// </para>
-        /// </remarks>
-        [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
         bool KeyExpire(RedisKey key, DateTime? expiry, CommandFlags flags);
 
-        /// <summary>
-        /// Set a timeout on <paramref name="key"/>.
-        /// After the timeout has expired, the key will automatically be deleted.
-        /// A key with an associated timeout is said to be volatile in Redis terminology.
-        /// </summary>
-        /// <param name="key">The key to set the expiration for.</param>
-        /// <param name="expiry">The timeout to set.</param>
-        /// <param name="when">In Redis 7+, we choose under which condition the expiration will be set using <see cref="ExpireWhen"/>.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if the timeout was set. <see langword="false"/> if key does not exist or the timeout could not be set.</returns>
-        /// <remarks>
-        /// See
-        /// <seealso href="https://redis.io/commands/expire"/>,
-        /// <seealso href="https://redis.io/commands/pexpire"/>.
-        /// </remarks>
         bool KeyExpire(RedisKey key, DateTime? expiry, ExpireWhen when = ExpireWhen.Always, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Returns the absolute time at which the given <paramref name="key"/> will expire, if it exists and has an expiration.
-        /// </summary>
-        /// <param name="key">The key to get the expiration for.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The time at which the given key will expire, or <see langword="null"/> if the key does not exist or has no associated expiration time.</returns>
-        /// <remarks>
-        /// See
-        /// <seealso href="https://redis.io/commands/expiretime"/>,
-        /// <seealso href="https://redis.io/commands/pexpiretime"/>.
-        /// </remarks>
         DateTime? KeyExpireTime(RedisKey key, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Remove the existing timeout on key, turning the key from volatile (a key with an expiry set) to persistent (a key that will never expire as no timeout is associated).
-        /// </summary>
-        /// <param name="key">The key to persist.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if the timeout was removed. <see langword="false"/> if key does not exist or does not have an associated timeout.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/persist"/></remarks>
         bool KeyPersist(RedisKey key, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Queries the token held against a lock.
-        /// </summary>
-        /// <param name="key">The key of the lock.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The current value of the lock, if any.</returns>
         RedisValue LockQuery(RedisKey key, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Takes a lock (specifying a token value) if it is not already taken.
-        /// </summary>
-        /// <param name="key">The key of the lock.</param>
-        /// <param name="value">The value to set at the key.</param>
-        /// <param name="expiry">The expiration of the lock key.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if the lock was successfully taken, <see langword="false"/> otherwise.</returns>
         bool LockTake(RedisKey key, RedisValue value, TimeSpan expiry, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Posts a message to the given channel.
-        /// </summary>
-        /// <param name="channel">The channel to publish to.</param>
-        /// <param name="message">The message to send.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>
-        /// The number of clients that received the message *on the destination server*,
-        /// note that this doesn't mean much in a cluster as clients can get the message through other nodes.
-        /// </returns>
-        /// <remarks><seealso href="https://redis.io/commands/publish"/></remarks>
         long Publish(RedisChannel channel, RedisValue message, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// If key already exists and is a string, this command appends the value at the end of the string.
-        /// If key does not exist it is created and set as an empty string, so APPEND will be similar to SET in this special case.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="value">The value to append to the string.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The length of the string after the append operation.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/append"/></remarks>
         long StringAppend(RedisKey key, RedisValue value, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Decrements the number stored at key by decrement.
-        /// If the key does not exist, it is set to 0 before performing the operation.
-        /// An error is returned if the key contains a value of the wrong type or contains a string that is not representable as integer.
-        /// This operation is limited to 64 bit signed integers.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="value">The amount to decrement by (defaults to 1).</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The value of key after the decrement.</returns>
-        /// <remarks>
-        /// See
-        /// <seealso href="https://redis.io/commands/decrby"/>,
-        /// <seealso href="https://redis.io/commands/decr"/>.
-        /// </remarks>
         long StringDecrement(RedisKey key, long value = 1, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Deletes <paramref name="key"/> if it matches the given <paramref name="when"/> condition.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="when">The condition to enforce.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <remarks>See <seealso href="https://redis.io/commands/delex"/>.</remarks>
         bool StringDelete(RedisKey key, ValueCondition when, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Decrements the string representing a floating point number stored at key by the specified decrement.
-        /// If the key does not exist, it is set to 0 before performing the operation.
-        /// The precision of the output is fixed at 17 digits after the decimal point regardless of the actual internal precision of the computation.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="value">The amount to decrement by (defaults to 1).</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The value of key after the decrement.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/incrbyfloat"/></remarks>
         double StringDecrement(RedisKey key, double value, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Gets the digest (hash) value of the specified key, represented as a digest equality <see cref="ValueCondition"/>.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <remarks><seealso href="https://redis.io/commands/digest"/></remarks>
         ValueCondition? StringDigest(RedisKey key, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Get the value of key. If the key does not exist the special value <see cref="RedisValue.Null"/> is returned.
-        /// An error is returned if the value stored at key is not a string, because GET only handles string values.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The value of key, or <see cref="RedisValue.Null"/> when key does not exist.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/get"/></remarks>
         RedisValue StringGet(RedisKey key, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Returns the values of all specified keys.
-        /// For every key that does not hold a string value or does not exist, the special value <see cref="RedisValue.Null"/> is returned.
-        /// </summary>
-        /// <param name="keys">The keys of the strings.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The values of the strings with <see cref="RedisValue.Null"/> for keys do not exist.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/mget"/></remarks>
         RedisValue[] StringGet(RedisKey[] keys, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Get the value of key. If the key does not exist the special value <see langword="null"/> is returned.
-        /// An error is returned if the value stored at key is not a string, because GET only handles string values.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The value of key, or <see langword="null"/> when key does not exist.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/get"/></remarks>
         Lease<byte>? StringGetLease(RedisKey key, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Returns the substring of the string value stored at key, determined by the offsets start and end (both are inclusive).
-        /// Negative offsets can be used in order to provide an offset starting from the end of the string.
-        /// So -1 means the last character, -2 the penultimate and so forth.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="start">The start index of the substring to get.</param>
-        /// <param name="end">The end index of the substring to get.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The substring of the string value stored at key.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/getrange"/></remarks>
         RedisValue StringGetRange(RedisKey key, long start, long end, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Atomically sets key to value and returns the old value stored at key.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="value">The value to replace the existing value with.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The old value stored at key, or <see cref="RedisValue.Null"/> when key did not exist.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/getset"/></remarks>
         RedisValue StringGetSet(RedisKey key, RedisValue value, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Gets the value of <paramref name="key"/> and update its (relative) expiry.
-        /// If the key does not exist, the result will be <see cref="RedisValue.Null"/>.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="expiry">The expiry to set. <see langword="null"/> will remove expiry.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The value of key, or <see cref="RedisValue.Null"/> when key does not exist.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/getex"/></remarks>
         RedisValue StringGetSetExpiry(RedisKey key, TimeSpan? expiry, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Gets the value of <paramref name="key"/> and update its (absolute) expiry.
-        /// If the key does not exist, the result will be <see cref="RedisValue.Null"/>.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="expiry">The exact date and time to expire at. <see cref="DateTime.MaxValue"/> will remove expiry.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The value of key, or <see cref="RedisValue.Null"/> when key does not exist.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/getex"/></remarks>
         RedisValue StringGetSetExpiry(RedisKey key, DateTime expiry, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Get the value of key and delete the key.
-        /// If the key does not exist the special value <see cref="RedisValue.Null"/> is returned.
-        /// An error is returned if the value stored at key is not a string, because GET only handles string values.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The value of key, or <see cref="RedisValue.Null"/> when key does not exist.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/getdelete"/></remarks>
         RedisValue StringGetDelete(RedisKey key, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Increments the number stored at key by increment.
-        /// If the key does not exist, it is set to 0 before performing the operation.
-        /// An error is returned if the key contains a value of the wrong type or contains a string that is not representable as integer.
-        /// This operation is limited to 64 bit signed integers.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="value">The amount to increment by (defaults to 1).</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The value of key after the increment.</returns>
-        /// <remarks>
-        /// See
-        /// <seealso href="https://redis.io/commands/incrby"/>,
-        /// <seealso href="https://redis.io/commands/incr"/>.
-        /// </remarks>
         long StringIncrement(RedisKey key, long value = 1, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Increments the string representing a floating point number stored at key by the specified increment.
-        /// If the key does not exist, it is set to 0 before performing the operation.
-        /// The precision of the output is fixed at 17 digits after the decimal point regardless of the actual internal precision of the computation.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="value">The amount to increment by (defaults to 1).</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The value of key after the increment.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/incrbyfloat"/></remarks>
         double StringIncrement(RedisKey key, double value, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Returns the length of the string value stored at key.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The length of the string at key, or 0 when key does not exist.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/strlen"/></remarks>
         long StringLength(RedisKey key, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Implements the longest common subsequence algorithm between the values at <paramref name="first"/> and <paramref name="second"/>,
-        /// returning a string containing the common sequence.
-        /// Note that this is different than the longest common string algorithm,
-        /// since matching characters in the string does not need to be contiguous.
-        /// </summary>
-        /// <param name="first">The key of the first string.</param>
-        /// <param name="second">The key of the second string.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>A string (sequence of characters) of the LCS match.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/lcs"/></remarks>
         string? StringLongestCommonSubsequence(RedisKey first, RedisKey second, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Implements the longest common subsequence algorithm between the values at <paramref name="first"/> and <paramref name="second"/>,
-        /// returning the length of the common sequence.
-        /// Note that this is different to the longest common string algorithm,
-        /// since matching characters in the string does not need to be contiguous.
-        /// </summary>
-        /// <param name="first">The key of the first string.</param>
-        /// <param name="second">The key of the second string.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The length of the LCS match.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/lcs"/></remarks>
         long StringLongestCommonSubsequenceLength(RedisKey first, RedisKey second, CommandFlags flags = CommandFlags.None);
 
         /// <inheritdoc cref="StringSet(RedisKey, RedisValue, TimeSpan?, bool, When, CommandFlags)" />
@@ -402,106 +74,20 @@ namespace StackExchange.Redis
         [Browsable(false), EditorBrowsable(EditorBrowsableState.Never)]
         bool StringSet(RedisKey key, RedisValue value, TimeSpan? expiry, When when, CommandFlags flags);
 
-        /// <summary>
-        /// Set key to hold the string value. If key already holds a value, it is overwritten, regardless of its type.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="value">The value to set.</param>
-        /// <param name="expiry">The expiry to set.</param>
-        /// <param name="keepTtl">Whether to maintain the existing key's TTL (KEEPTTL flag).</param>
-        /// <param name="when">Which condition to set the value under (defaults to always).</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if the string was set, <see langword="false"/> otherwise.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/set"/></remarks>
         bool StringSet(RedisKey key, RedisValue value, TimeSpan? expiry, bool keepTtl, When when = When.Always, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Set <paramref name="key"/> to hold the string <paramref name="value"/>, if it matches the given <paramref name="when"/> condition.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="value">The value to set.</param>
-        /// <param name="expiry">The expiry to set.</param>
-        /// <param name="when">The condition to enforce.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if the string was set, <see langword="false"/> otherwise.</returns>
-        /// <remarks>See <seealso href="https://redis.io/commands/set"/>.</remarks>
 #pragma warning disable RS0027 // Public API with optional parameter(s) should have the most parameters amongst its public overloads
         bool StringSet(RedisKey key, RedisValue value, Expiration expiry = default, ValueCondition when = default, CommandFlags flags = CommandFlags.None);
 #pragma warning restore RS0027
 
-        /// <summary>
-        /// Sets the given keys to their respective values.
-        /// If <see cref="When.NotExists"/> is specified, this will not perform any operation at all even if just a single key already exists.
-        /// </summary>
-        /// <param name="values">The keys and values to set.</param>
-        /// <param name="when">Which condition to set the value under (defaults to always).</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if the keys were set, <see langword="false"/> otherwise.</returns>
-        /// <remarks>
-        /// See
-        /// <seealso href="https://redis.io/commands/mset"/>,
-        /// <seealso href="https://redis.io/commands/msetnx"/>.
-        /// <seealso href="https://redis.io/commands/msetex"/>.
-        /// </remarks>
         bool StringSet(KeyValuePair<RedisKey, RedisValue>[] values, When when, CommandFlags flags);
 
-        /// <summary>
-        /// Sets the given keys to their respective values, optionally including expiration.
-        /// If <see cref="When.NotExists"/> is specified, this will not perform any operation at all even if just a single key already exists.
-        /// </summary>
-        /// <param name="values">The keys and values to set.</param>
-        /// <param name="when">Which condition to set the value under (defaults to always).</param>
-        /// <param name="expiry">The expiry to set.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if the keys were set, <see langword="false"/> otherwise.</returns>
-        /// <remarks>
-        /// See
-        /// <seealso href="https://redis.io/commands/mset"/>,
-        /// <seealso href="https://redis.io/commands/msetnx"/>.
-        /// <seealso href="https://redis.io/commands/msetex"/>.
-        /// </remarks>
         bool StringSet(KeyValuePair<RedisKey, RedisValue>[] values, When when = When.Always, Expiration expiry = default, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Atomically sets key to value and returns the previous value (if any) stored at <paramref name="key"/>.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="value">The value to set.</param>
-        /// <param name="expiry">The expiry to set.</param>
-        /// <param name="when">Which condition to set the value under (defaults to <see cref="When.Always"/>).</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The previous value stored at <paramref name="key"/>, or <see cref="RedisValue.Null"/> when key did not exist.</returns>
-        /// <remarks>
-        /// <para>This method uses the <c>SET</c> command with the <c>GET</c> option introduced in Redis 6.2.0 instead of the deprecated <c>GETSET</c> command.</para>
-        /// <para><seealso href="https://redis.io/commands/set"/></para>
-        /// </remarks>
         RedisValue StringSetAndGet(RedisKey key, RedisValue value, TimeSpan? expiry, When when, CommandFlags flags);
 
-        /// <summary>
-        /// Atomically sets key to value and returns the previous value (if any) stored at <paramref name="key"/>.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="value">The value to set.</param>
-        /// <param name="expiry">The expiry to set.</param>
-        /// <param name="keepTtl">Whether to maintain the existing key's TTL (KEEPTTL flag).</param>
-        /// <param name="when">Which condition to set the value under (defaults to <see cref="When.Always"/>).</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The previous value stored at <paramref name="key"/>, or <see cref="RedisValue.Null"/> when key did not exist.</returns>
-        /// <remarks>This method uses the SET command with the GET option introduced in Redis 6.2.0 instead of the deprecated GETSET command.</remarks>
-        /// <remarks><seealso href="https://redis.io/commands/set"/></remarks>
         RedisValue StringSetAndGet(RedisKey key, RedisValue value, TimeSpan? expiry = null, bool keepTtl = false, When when = When.Always, CommandFlags flags = CommandFlags.None);
 
-        /// <summary>
-        /// Overwrites part of the string stored at key, starting at the specified offset, for the entire length of value.
-        /// If the offset is larger than the current length of the string at key, the string is padded with zero-bytes to make offset fit.
-        /// Non-existing keys are considered as empty strings, so this command will make sure it holds a string large enough to be able to set value at offset.
-        /// </summary>
-        /// <param name="key">The key of the string.</param>
-        /// <param name="offset">The offset in the string to overwrite.</param>
-        /// <param name="value">The value to overwrite with.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns>The length of the string after it was modified by the command.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/setrange"/></remarks>
         RedisValue StringSetRange(RedisKey key, long offset, RedisValue value, CommandFlags flags = CommandFlags.None);
     }
 }

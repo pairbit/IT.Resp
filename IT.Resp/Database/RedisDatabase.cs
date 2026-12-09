@@ -18,9 +18,6 @@ namespace StackExchange.Redis
         /// <summary>The async state carried by tasks this database produces.</summary>
         public object? AsyncState => asyncState;
 
-        /// <inheritdoc/>
-        public int Database => _inner.Database;
-
         /// <summary>Whether a cursor-based scan can make progress through this database.</summary>
         /// <remarks>
         /// False for a batch or a transaction, and that is a property of <c>SCAN</c> rather than of those
