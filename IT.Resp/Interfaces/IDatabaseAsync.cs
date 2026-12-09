@@ -24,9 +24,6 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="IDatabase.IdentifyEndpoint(RedisKey, CommandFlags)"/>
         Task<EndPoint?> IdentifyEndpointAsync(RedisKey key = default, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="IDatabase.KeyCopy(RedisKey, RedisKey, int, bool, CommandFlags)"/>
-        Task<bool> KeyCopyAsync(RedisKey sourceKey, RedisKey destinationKey, int destinationDatabase = -1, bool replace = false, CommandFlags flags = CommandFlags.None);
-
         /// <inheritdoc cref="IDatabase.KeyExists(RedisKey, CommandFlags)"/>
         Task<bool> KeyExistsAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
 
@@ -49,9 +46,6 @@ namespace StackExchange.Redis
 
         /// <inheritdoc cref="IDatabase.KeyExpireTime(RedisKey, CommandFlags)"/>
         Task<DateTime?> KeyExpireTimeAsync(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="IDatabase.KeyMove(RedisKey, int, CommandFlags)"/>
-        Task<bool> KeyMoveAsync(RedisKey key, int database, CommandFlags flags = CommandFlags.None);
 
         /// <inheritdoc cref="IDatabase.KeyPersist(RedisKey, CommandFlags)"/>
         Task<bool> KeyPersistAsync(RedisKey key, CommandFlags flags = CommandFlags.None);

@@ -1,7 +1,4 @@
-﻿using RESPite;
-using RESPite.Messages;
-using StackExchange.Redis.Protocol;
-using System.Diagnostics.CodeAnalysis;
+﻿using StackExchange.Redis.Protocol;
 
 namespace StackExchange.Redis;
 
@@ -135,43 +132,6 @@ public static partial class Keys
     /// </remarks>
     internal static ValueTask<RedisKey[]> MatchingArray(this RespKeys keys, RedisValue pattern, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
         => keys.Context.SendAsync($"{RedisCommand.KEYS}{pattern}", flags, RespHandlers.KeyArray, cancellationToken);
-
-    /// <summary>COPY.</summary>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="source">The key to copy from.</param>
-    /// <param name="destination">The key to copy to.</param>
-    /// <param name="destinationDatabase">The database to copy into; -1 for the current one.</param>
-    /// <param name="replace">Whether an existing destination may be overwritten.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks>
-    /// The two optional operands are holes rather than branches: an absent <c>DB</c> and an absent
-    /// <c>REPLACE</c> are zero-argument fragments, so one interpolated string covers all four shapes.
-    /// </remarks>
-    public static ValueTask<bool> CopyAsync(
-        this RespKeys keys,
-        RedisKey source,
-        RedisKey destination,
-        int? destinationDatabase = null,
-        bool replace = false,
-        CommandFlags flags = CommandFlags.None,
-        CancellationToken cancellationToken = default)
-
-        // REPLACE makes it an unconditional overwrite - last wins - rather than the checked default
-        => keys.Context.SendAsync<bool>(
-            $"{RedisCommand.COPY}{source}{destination}{RespLiterals.Db.When(destinationDatabase)}{destinationDatabase}{RespLiterals.Replace.When(replace)}",
-            replace ? flags.WithRetryCategory(CommandFlags.CommandRetryWriteLastWins) : flags,
-            cancellationToken: cancellationToken);
-
-    /// <summary>MOVE.</summary>
-    /// <param name="keys">The key command group.</param>
-    /// <param name="key">The key to move.</param>
-    /// <param name="database">The database to move it into.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    public static ValueTask<bool> MoveAsync(this RespKeys keys, RedisKey key, int database, CommandFlags flags = CommandFlags.None, CancellationToken cancellationToken = default)
-        => keys.Context.SendAsync<bool>(
-            $"{RedisCommand.MOVE}{key}{database}", flags, cancellationToken: cancellationToken);
 
     /// <remarks>
     /// As the hash group's selector, over the un-prefixed commands. The same rejection applies:

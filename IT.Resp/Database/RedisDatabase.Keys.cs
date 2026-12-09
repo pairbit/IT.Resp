@@ -51,36 +51,6 @@
             => _inner.Keys.ExpireTimeAsync(key, flags).AsTask(AsyncState, flags);
 
         /// <inheritdoc/>
-        public bool KeyMove(RedisKey key, int database, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Keys.MoveAsync(key, database, flags));
-
-        /// <inheritdoc/>
-        public Task<bool> KeyMoveAsync(RedisKey key, int database, CommandFlags flags = CommandFlags.None)
-            => _inner.Keys.MoveAsync(key, database, flags).AsTask(AsyncState, flags);
-
-        /// <inheritdoc/>
-        public bool KeyCopy(RedisKey sourceKey, RedisKey destinationKey, int destinationDatabase = -1, bool replace = false, CommandFlags flags = CommandFlags.None)
-            => Wait(Blocking.Keys.CopyAsync(sourceKey, destinationKey, DestinationDatabase(destinationDatabase), replace, flags));
-
-        /// <inheritdoc/>
-        public Task<bool> KeyCopyAsync(RedisKey sourceKey, RedisKey destinationKey, int destinationDatabase = -1, bool replace = false, CommandFlags flags = CommandFlags.None)
-            => _inner.Keys.CopyAsync(sourceKey, destinationKey, DestinationDatabase(destinationDatabase), replace, flags).AsTask(AsyncState, flags);
-
-        /// <summary>The destination database as the context surface wants it: an index, or null for "here".</summary>
-        /// <remarks>
-        /// <b>Only -1 means "the current database"</b>; anything below that is a caller mistake and the
-        /// shipped surface says so with <see cref="ArgumentOutOfRangeException"/>. Folding every negative
-        /// into null accepted <c>-10</c> silently and copied within the current database instead - the
-        /// wrong operation, reported as success.
-        /// </remarks>
-        private static int? DestinationDatabase(int destinationDatabase) => destinationDatabase switch
-        {
-            < -1 => throw new ArgumentOutOfRangeException(nameof(destinationDatabase)),
-            -1 => null,
-            _ => destinationDatabase,
-        };
-
-        /// <inheritdoc/>
         public bool KeyExpire(RedisKey key, TimeSpan? expiry, CommandFlags flags)
             => KeyExpire(key, expiry, ExpireWhen.Always, flags);
 

@@ -23,18 +23,6 @@ namespace StackExchange.Redis
         EndPoint? IdentifyEndpoint(RedisKey key = default, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
-        /// Copies the value from the <paramref name="sourceKey"/> to the specified <paramref name="destinationKey"/>.
-        /// </summary>
-        /// <param name="sourceKey">The key of the source value to copy.</param>
-        /// <param name="destinationKey">The destination key to copy the source to.</param>
-        /// <param name="destinationDatabase">The database ID to store <paramref name="destinationKey"/> in. If default (-1), current database is used.</param>
-        /// <param name="replace">Whether to overwrite an existing values at <paramref name="destinationKey"/>. If <see langword="false"/> and the key exists, the copy will not succeed.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if key was copied. <see langword="false"/> if key was not copied.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/copy"/></remarks>
-        bool KeyCopy(RedisKey sourceKey, RedisKey destinationKey, int destinationDatabase = -1, bool replace = false, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// Returns if key exists.
         /// </summary>
         /// <param name="key">The key to check.</param>
@@ -158,18 +146,6 @@ namespace StackExchange.Redis
         /// <seealso href="https://redis.io/commands/pexpiretime"/>.
         /// </remarks>
         DateTime? KeyExpireTime(RedisKey key, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Move key from the currently selected database (see SELECT) to the specified destination database.
-        /// When key already exists in the destination database, or it does not exist in the source database, it does nothing.
-        /// It is possible to use MOVE as a locking primitive because of this.
-        /// </summary>
-        /// <param name="key">The key to move.</param>
-        /// <param name="database">The database to move the key to.</param>
-        /// <param name="flags">The flags to use for this operation.</param>
-        /// <returns><see langword="true"/> if key was moved. <see langword="false"/> if key was not moved.</returns>
-        /// <remarks><seealso href="https://redis.io/commands/move"/></remarks>
-        bool KeyMove(RedisKey key, int database, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
         /// Remove the existing timeout on key, turning the key from volatile (a key with an expiry set) to persistent (a key that will never expire as no timeout is associated).
