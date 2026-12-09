@@ -12,7 +12,7 @@ namespace StackExchange.Redis.Availability;
 // WithRetry overloads are told apart by their FIRST parameter - an IDatabaseAsync or a
 // RespDatabaseContext - and neither has a default, so a call can only bind to one of them.
 [SuppressMessage("ApiDesign", "RS0026:Do not add multiple overloads with optional parameters", Justification = "Overloads differ in a leading parameter that has no default; see the comment above")]
-public static class DatabaseExtensions
+public static class RetryPolicyDatabaseExtensions
 {
     /// <summary>
     /// Automatically retry operations when connection failure occurs. This has deep integration with
