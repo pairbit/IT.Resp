@@ -159,34 +159,6 @@ namespace StackExchange.Redis
         /// <inheritdoc cref="InfoRaw(RedisValue, CommandFlags)"/>
         Task<string?> InfoRawAsync(RedisValue section = default, CommandFlags flags = CommandFlags.None);
 
-        /// <inheritdoc cref="Keys(int, RedisValue, int, long, int, CommandFlags)"/>
-        IEnumerable<RedisKey> Keys(int database, RedisValue pattern, int pageSize, CommandFlags flags);
-
-        /// <summary>
-        /// Returns all keys matching <paramref name="pattern"/>.
-        /// The <c>KEYS</c> or <c>SCAN</c> commands will be used based on the server capabilities.
-        /// Note: to resume an iteration via <i>cursor</i>, cast the original enumerable or enumerator to <see cref="IScanningCursor"/>.
-        /// </summary>
-        /// <param name="database">The database ID.</param>
-        /// <param name="pattern">The pattern to use.</param>
-        /// <param name="pageSize">The page size to iterate by.</param>
-        /// <param name="cursor">The cursor position to resume at.</param>
-        /// <param name="pageOffset">The page offset to start at.</param>
-        /// <param name="flags">The command flags to use.</param>
-        /// <returns>An enumeration of matching redis keys.</returns>
-        /// <remarks>
-        /// <para>Warning: consider KEYS as a command that should only be used in production environments with extreme care.</para>
-        /// <para>
-        /// See
-        /// <seealso href="https://redis.io/commands/keys"/>,
-        /// <seealso href="https://redis.io/commands/scan"/>.
-        /// </para>
-        /// </remarks>
-        IEnumerable<RedisKey> Keys(int database = -1, RedisValue pattern = default, int pageSize = RedisBase.CursorUtils.DefaultLibraryPageSize, long cursor = RedisBase.CursorUtils.Origin, int pageOffset = 0, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="Keys(int, RedisValue, int, long, int, CommandFlags)"/>
-        IAsyncEnumerable<RedisKey> KeysAsync(int database = -1, RedisValue pattern = default, int pageSize = RedisBase.CursorUtils.DefaultLibraryPageSize, long cursor = RedisBase.CursorUtils.Origin, int pageOffset = 0, CommandFlags flags = CommandFlags.None);
-
         /// <summary>
         /// Return the time of the last DB save executed with success.
         /// A client may check if a <c>BGSAVE</c> command succeeded reading the <c>LASTSAVE</c> value, then issuing a BGSAVE command

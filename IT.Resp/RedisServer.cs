@@ -1,6 +1,4 @@
-﻿using RESPite.Messages;
-using StackExchange.Redis.Protocol;
-using System.Net;
+﻿using System.Net;
 
 namespace StackExchange.Redis
 {
@@ -226,85 +224,6 @@ namespace StackExchange.Redis
         /// <remarks><inheritdoc cref="Info" path="/remarks"/></remarks>
         public Task<string?> InfoRawAsync(RedisValue section = default, CommandFlags flags = CommandFlags.None)
             => Context.Diagnostics.InfoRawAsync(section, flags).AsTask(asyncState, flags);
-
-        IEnumerable<RedisKey> IServer.Keys(int database, RedisValue pattern, int pageSize, CommandFlags flags)
-            => KeysAsync(database, pattern, pageSize, CursorUtils.Origin, 0, flags);
-
-        IEnumerable<RedisKey> IServer.Keys(int database, RedisValue pattern, int pageSize, long cursor, int pageOffset, CommandFlags flags)
-            => KeysAsync(database, pattern, pageSize, cursor, pageOffset, flags);
-
-        IAsyncEnumerable<RedisKey> IServer.KeysAsync(int database, RedisValue pattern, int pageSize, long cursor, int pageOffset, CommandFlags flags)
-            => KeysAsync(database, pattern, pageSize, cursor, pageOffset, flags);
-
-        /// <summary><c>SCAN</c> over this server's keys, or <c>KEYS</c> in one reply where <c>SCAN</c> is unavailable.</summary>
-        /// <remarks>
-        /// Both shapes are one <see cref="RespScanEnumerable{T}"/>, which is also the <see cref="IScanningCursor"/> callers
-        /// can cast to: <c>KEYS</c> is simply a single page at cursor zero. The <c>SCAN</c> spelling is the one the
-        /// v3 cursor used - no <c>MATCH</c> for "everything", no <c>COUNT</c> for the server's default page size.
-        /// </remarks>
-        private RespScanEnumerable<RedisKey> KeysAsync(int database, RedisValue pattern, int pageSize, long cursor, int pageOffset, CommandFlags flags)
-        {
-            database = multiplexer.ApplyDefaultDatabase(database);
-            if (pageSize <= 0) throw new ArgumentOutOfRangeException(nameof(pageSize));
-            if (CursorUtils.IsNil(pattern)) pattern = RedisLiterals.Wildcard;
-
-            // The database is explicit: a server context carries none.
-            var context = Context.Raw.WithDatabase(database);
-            if (multiplexer.CommandMap.IsAvailable(RedisCommand.SCAN) && server.GetFeatures().Scan)
-            {
-                int? count = pageSize == CursorUtils.DefaultRedisPageSize ? null : pageSize;
-                return new RespScanEnumerable<RedisKey>(
-                    (position, token) =>
-                    {
-                        token.ThrowIfCancellationRequested();
-                        var frame = KeysScanFrame(context, position, pattern, count);
-                        return context.SendAsync(ref frame, flags.WithScanCursorCategory(position), KeyScanHandler, RespScan.ForSend(context, token));
-                    },
-                    position =>
-                    {
-                        var frame = KeysScanFrame(context, position, pattern, count);
-                        return context.Send(ref frame, flags.WithScanCursorCategory(position), KeyScanHandler, default);
-                    },
-                    cursor,
-                    pageSize,
-                    pageOffset,
-                    default);
-            }
-
-            if (cursor != 0) throw ExceptionFactory.NoCursor(RedisCommand.KEYS);
-
-            // KEYS is the no-SCAN fallback: every key in one reply, served as a single page at cursor zero
-            var pending = new RespKeys(context).MatchingArray(pattern, flags).AsTask(asyncState, flags);
-            return new RespScanEnumerable<RedisKey>(
-                async (_, token) =>
-                {
-                    token.ThrowIfCancellationRequested();
-                    return OnePage(await pending.ForAwait());
-                },
-                _ => OnePage(SyncWait.Wait(new ValueTask<RedisKey[]>(pending), multiplexer, null)),
-                0,
-                int.MaxValue,
-                pageOffset,
-                default);
-
-            static RespScanPage<RedisKey> OnePage(RedisKey[]? keys)
-            {
-                keys ??= [];
-                var lease = ReadOnlyLease<RedisKey>.Rent(keys.Length, null, out var target);
-                keys.AsSpan().CopyTo(target);
-                return new RespScanPage<RedisKey>(0, lease);
-            }
-        }
-
-        /// <summary><c>SCAN cursor [MATCH pattern] [COUNT n]</c>, omitting <c>MATCH</c> for "everything".</summary>
-        private static RespRequestFrame KeysScanFrame(RespContext context, long cursor, RedisValue pattern, int? count)
-        {
-            var match = CursorUtils.IsNil(pattern) ? RedisValue.Null : pattern;
-            return context.Render(
-                $"{RedisCommand.SCAN}{cursor}{RespLiterals.Match.When(match.HasValue)}{new OptionalValue(match)}{RespLiterals.Count.When(count)}{count}");
-        }
-
-        private static readonly RespScanPageHandler<RedisKey> KeyScanHandler = new(static (ref RespReader r) => r.ReadRedisKey());
 
         public DateTime LastSave(CommandFlags flags = CommandFlags.None)
             => Wait(Context.Diagnostics.LastSaveAsync(flags));
