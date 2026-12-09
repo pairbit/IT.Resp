@@ -897,7 +897,7 @@ namespace StackExchange.Redis
             StartProfile,
             _multiplexer.RawConfig.ConnectTimeout,
             () => _multiplexer.RawConfig.ReconnectRetryPolicy,
-            () => _multiplexer.EffectiveCircuitBreaker?.CreateAccumulator(),
+            () => _multiplexer.RawConfig.CircuitBreaker?.CreateAccumulator(),
             () => OnCircuitBroken(endpoint),
             (command, commandAndKey) => ExceptionFactory.NoConnectionAvailable(
                 _multiplexer,
