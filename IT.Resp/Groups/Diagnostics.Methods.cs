@@ -85,38 +85,6 @@ public static partial class Diagnostics
         }
     }
 
-    /// <summary>LATENCY HISTORY: every recorded spike for one event, oldest first.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="eventName">The event to report on.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks><inheritdoc cref="LatencyDoctorAsync" path="/remarks"/></remarks>
-    public static ValueTask<LatencyHistoryEntry[]> LatencyHistoryAsync(
-        this RespDiagnostics diagnostics,
-        RedisValue eventName,
-        CommandFlags flags = CommandFlags.None,
-        CancellationToken cancellationToken = default)
-        => diagnostics.Context.SendAsync(
-            $"{RedisCommand.LATENCY}{RespLiterals.History}{eventName}",
-            flags.WithRetryCategory(RespServerRetry.NodeLocalRead),
-            LatencyHandler.History,
-            cancellationToken);
-
-    /// <summary>LATENCY LATEST: the most recent spike for each event, with that event's worst.</summary>
-    /// <param name="diagnostics">The diagnostic command group.</param>
-    /// <param name="flags">Command flags.</param>
-    /// <param name="cancellationToken">Cancels the request: one not yet written is never sent; one already written still runs on the server, and its reply is discarded.</param>
-    /// <remarks><inheritdoc cref="LatencyDoctorAsync" path="/remarks"/></remarks>
-    public static ValueTask<LatencyLatestEntry[]> LatencyLatestAsync(
-        this RespDiagnostics diagnostics,
-        CommandFlags flags = CommandFlags.None,
-        CancellationToken cancellationToken = default)
-        => diagnostics.Context.SendAsync(
-            $"{RedisCommand.LATENCY}{RespLiterals.Latest}",
-            flags.WithRetryCategory(RespServerRetry.NodeLocalRead),
-            LatencyHandler.Latest,
-            cancellationToken);
-
     /// <summary>MEMORY DOCTOR: the server's own prose report on its memory use.</summary>
     /// <param name="diagnostics">The diagnostic command group.</param>
     /// <param name="flags">Command flags.</param>
@@ -625,45 +593,6 @@ public static partial class Diagnostics
         {
             if (!reader.IsScalar) throw new RespException("Unexpected INFO reply.");
             return ParseInfo(reader.IsNull ? null : reader.ReadString());
-        }
-    }
-
-    /// <summary>Reads the two <c>LATENCY</c> array shapes, each as the array the older surface promises.</summary>
-    /// <remarks>
-    /// One instance, two explicit implementations, as the stream group's handler does: the two parses
-    /// differ only in return type, which C# cannot overload on. The element walks are the <b>shipped</b>
-    /// ones - <see cref="LatencyHistoryEntry.TryParseEntry"/> and
-    /// <see cref="LatencyLatestEntry.TryParseEntry"/> - so there is one reading of a server's latency
-    /// report rather than one per core.
-    /// </remarks>
-    private sealed class LatencyHandler : IRespHandler<LatencyHistoryEntry[]>, IRespHandler<LatencyLatestEntry[]>
-    {
-        private static readonly LatencyHandler Instance = new();
-
-        /// <summary>A <c>LATENCY HISTORY</c> reply.</summary>
-        internal static IRespHandler<LatencyHistoryEntry[]> History => Instance;
-
-        /// <summary>A <c>LATENCY LATEST</c> reply.</summary>
-        internal static IRespHandler<LatencyLatestEntry[]> Latest => Instance;
-
-        LatencyHistoryEntry[] IRespHandler<LatencyHistoryEntry[]>.Parse(ref RespReader reader)
-        {
-            if (!reader.IsAggregate) throw new RespException("Unexpected LATENCY HISTORY reply.");
-            return reader.ReadPastArray(
-                static (ref RespReader r) => LatencyHistoryEntry.TryParseEntry(ref r, out var parsed)
-                    ? parsed
-                    : throw new RespException("Unexpected LATENCY HISTORY element."),
-                scalar: false) ?? [];
-        }
-
-        LatencyLatestEntry[] IRespHandler<LatencyLatestEntry[]>.Parse(ref RespReader reader)
-        {
-            if (!reader.IsAggregate) throw new RespException("Unexpected LATENCY LATEST reply.");
-            return reader.ReadPastArray(
-                static (ref RespReader r) => LatencyLatestEntry.TryParseEntry(ref r, out var parsed)
-                    ? parsed
-                    : throw new RespException("Unexpected LATENCY LATEST element."),
-                scalar: false) ?? [];
         }
     }
 

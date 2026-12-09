@@ -834,18 +834,6 @@ namespace StackExchange.Redis
         public long LatencyReset(string[]? eventNames = null, CommandFlags flags = CommandFlags.None)
             => Wait(Context.Diagnostics.LatencyResetAsync(eventNames, flags));
 
-        public Task<LatencyHistoryEntry[]> LatencyHistoryAsync(string eventName, CommandFlags flags = CommandFlags.None)
-            => Context.Diagnostics.LatencyHistoryAsync(eventName.AsRedisValue(), flags).AsTask(asyncState, flags);
-
-        public LatencyHistoryEntry[] LatencyHistory(string eventName, CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Diagnostics.LatencyHistoryAsync(eventName.AsRedisValue(), flags));
-
-        public Task<LatencyLatestEntry[]> LatencyLatestAsync(CommandFlags flags = CommandFlags.None)
-            => Context.Diagnostics.LatencyLatestAsync(flags).AsTask(asyncState, flags);
-
-        public LatencyLatestEntry[] LatencyLatest(CommandFlags flags = CommandFlags.None)
-            => Wait(Context.Diagnostics.LatencyLatestAsync(flags));
-
         public Task<string> MemoryDoctorAsync(CommandFlags flags = CommandFlags.None)
             => OrEmpty(Context.Diagnostics.MemoryDoctorAsync(flags)).AsTask(asyncState, flags);
 

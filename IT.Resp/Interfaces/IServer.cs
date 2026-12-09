@@ -560,34 +560,6 @@ namespace StackExchange.Redis
         Task<long> LatencyResetAsync(string[]? eventNames = null, CommandFlags flags = CommandFlags.None);
 
         /// <summary>
-        /// Fetch raw latency data from the event time series, as timestamp-latency pairs.
-        /// </summary>
-        /// <returns>An array of latency history entries.</returns>
-        /// <remarks>
-        /// See
-        /// <seealso href="https://redis.io/topics/latency-monitor"/>,
-        /// <seealso href="https://redis.io/commands/latency-history"/>.
-        /// </remarks>
-        LatencyHistoryEntry[] LatencyHistory(string eventName, CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="LatencyHistory(string, CommandFlags)"/>
-        Task<LatencyHistoryEntry[]> LatencyHistoryAsync(string eventName, CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
-        /// Fetch raw latency data from the event time series, as timestamp-latency pairs.
-        /// </summary>
-        /// <returns>An array of the latest latency history entries.</returns>
-        /// <remarks>
-        /// See
-        /// <seealso href="https://redis.io/topics/latency-monitor"/>,
-        /// <seealso href="https://redis.io/commands/latency-latest"/>.
-        /// </remarks>
-        LatencyLatestEntry[] LatencyLatest(CommandFlags flags = CommandFlags.None);
-
-        /// <inheritdoc cref="LatencyLatest(CommandFlags)"/>
-        Task<LatencyLatestEntry[]> LatencyLatestAsync(CommandFlags flags = CommandFlags.None);
-
-        /// <summary>
         /// Reports about different memory-related issues that the Redis server experiences, and advises about possible remedies.
         /// </summary>
         /// <returns>The full text result of memory doctor.</returns>
