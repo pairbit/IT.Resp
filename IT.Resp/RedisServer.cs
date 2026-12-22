@@ -41,24 +41,11 @@ namespace StackExchange.Redis
 
         private void Wait(ValueTask pending) => SyncWait.Wait(pending, multiplexer);
 
-        public Task<ClientInfo[]> ClientListAsync(CommandFlags flags = CommandFlags.None)
-            => Context.Diagnostics.ClientListArray(flags).AsTask(asyncState, flags);
-
         public Task<ClusterConfiguration?> ClusterNodesAsync(CommandFlags flags = CommandFlags.None)
             => ClusterNodesCore(flags).AsTask(asyncState, flags);
 
-        public Task<string?> ClusterNodesRawAsync(CommandFlags flags = CommandFlags.None)
-            => ClusterNodesRawCore(flags).AsTask(asyncState, flags);
-
         private async ValueTask<ClusterConfiguration?> ClusterNodesCore(CommandFlags flags)
             => ParseClusterNodes(await Context.Diagnostics.ClusterNodesRaw(flags).ConfigureAwait(false), demand: true);
-
-        private async ValueTask<string?> ClusterNodesRawCore(CommandFlags flags)
-        {
-            var nodes = await Context.Diagnostics.ClusterNodesRaw(flags).ConfigureAwait(false);
-            ParseClusterNodes(nodes, demand: false);
-            return nodes;
-        }
 
         /// <summary>
         /// Turn a <c>CLUSTER NODES</c> reply into the configuration, and record it against this server - the
@@ -83,12 +70,6 @@ namespace StackExchange.Redis
                 return null;
             }
         }
-
-        public Task<KeyValuePair<string, string>[]> ConfigGetAsync(RedisValue pattern = default, CommandFlags flags = CommandFlags.None)
-            => Context.Config.GetArray(pattern, flags).AsTask(asyncState, flags);
-
-        public Task<string?> InfoRawAsync(RedisValue section = default, CommandFlags flags = CommandFlags.None)
-            => Context.Diagnostics.InfoRawAsync(section, flags).AsTask(asyncState, flags);
 
         public Task<Role> RoleAsync(CommandFlags flags = CommandFlags.None)
             => Context.Diagnostics.RoleAsync(flags).AsTask(asyncState, flags)!;

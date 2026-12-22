@@ -259,13 +259,6 @@ public interface IConnectionMultiplexer : IDisposable, IAsyncDisposable
     int GetHashSlot(RedisKey key);
 
     /// <summary>
-    /// Write the configuration of all servers to an output stream.
-    /// </summary>
-    /// <param name="destination">The destination stream to write the export to.</param>
-    /// <param name="options">The options to use for this export.</param>
-    void ExportConfiguration(Stream destination, ExportOptions options = ExportOptions.All);
-
-    /// <summary>
     /// Append a usage-specific modifier to the advertised library name; suffixes are de-duplicated
     /// and sorted alphabetically (so adding 'a', 'b' and 'a' will result in suffix '-a-b').
     /// Connections will be updated as necessary (RESP2 subscription
