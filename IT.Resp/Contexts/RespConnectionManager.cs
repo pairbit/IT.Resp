@@ -119,25 +119,6 @@ namespace StackExchange.Redis
             SeedRoles();
         }
 
-        /// <summary>What this core should believe about cluster-ness before its own first handshake.</summary>
-        /// <remarks>
-        /// <para>
-        /// <b>Three states, and <see cref="ServerType"/> can only express two.</b> There is no "not yet
-        /// determined" server type, so a multiplexer still discovering reports <c>Standalone</c> - and
-        /// taking that as an answer makes this core believe, permanently, that a cluster is not one. No
-        /// slots are folded, so a batch or transaction has nothing to route on and goes to whichever node
-        /// answers first. A single command survives that: it is corrected with <c>-MOVED</c>, which is also
-        /// how the topology shakes out in the first place. A <c>MULTI</c>/<c>EXEC</c> run cannot be
-        /// redirected mid-flight, so it simply aborts.
-        /// </para>
-        /// <para>
-        /// So connectedness is the discriminator the type lacks: a connected multiplexer has an answer and
-        /// this core may use it, and an unconnected one has not, which is <see cref="RespClusterState.Unknown"/>
-        /// - slots computed speculatively until this core's own handshake reports back. Note that the
-        /// multiplexer being connected says nothing about THIS core's connections, which are its own; what
-        /// is borrowed is the discovered shape of the deployment, not a connection.
-        /// </para>
-        /// </remarks>
         private static RespClusterState SeedTopology(ConnectionMultiplexer multiplexer)
             => multiplexer.ServerSelectionStrategy.ServerType == ServerType.Cluster
                 ? RespClusterState.Yes
@@ -145,48 +126,6 @@ namespace StackExchange.Redis
                     ? RespClusterState.No
                     : RespClusterState.Unknown;
 
-        internal bool RoutesBySlotForTest => _topology.RoutesBySlot;
-
-        internal bool HasSlotMapForTest => _topology.HasSlotMap;
-
-        internal System.Net.EndPoint? SlotOwnerForTest(int slot) => _topology.SlotOwner(slot);
-
-        internal EndPoint[] SlotReplicasForTest(int slot)
-            => _topology.Owners(slot)?.Replicas ?? Array.Empty<EndPoint>();
-
-        internal string RoleOfForTest(EndPoint endpoint) => _topology.RoleOf(endpoint).ToString();
-
-        internal bool IsSelectableForTest(EndPoint endpoint) => _topology.IsSelectable(endpoint);
-
-        internal int ConnectedEndpointCountForTest
-        {
-            get
-            {
-                var count = 0;
-                foreach (var pair in _endpoints)
-                {
-                    if (pair.Value.IsConnectedNow) count++;
-                }
-
-                return count;
-            }
-        }
-
-        internal string TopologyStateForTest => _topology.State.ToString();
-
-        /// <summary>The one database this core can reach; see <c>GetDatabase</c>.</summary>
-        internal int Database => _router.Database;
-
-        /// <summary>A database context that sends through the new core.</summary>
-        /// <param name="database">The database index.</param>
-        /// <remarks>
-        /// <b>The feature probe is not optional, and leaving it out is not merely a missing nicety.</b>
-        /// Several commands are <i>chosen</i> from what the server supports - an all-GET <c>BITFIELD</c>
-        /// goes out as <c>BITFIELD_RO</c> when the server has it, which is what lets a replica serve it.
-        /// Without the probe the surface reports "unknown", picks the writable command, and a caller who
-        /// demanded a replica is then refused for a read. The selection logic already handles "unknown"
-        /// gracefully; it just answers a question nobody had asked properly.
-        /// </remarks>
         internal RespDatabaseContext GetDatabase(int database = 0)
         {
             return new(new RespContext(
@@ -199,25 +138,6 @@ namespace StackExchange.Redis
                 .WithExecutor(database == _router.Database ? _router : Rebind(database)));
         }
 
-        /// <summary>A router whose endpoints are the ones connected to <paramref name="database"/>.</summary>
-        /// <remarks>
-        /// <b>A connection per (endpoint, database), which is not what the v3 core did.</b> There, one
-        /// connection served every database and a <c>SELECT</c> was injected immediately before any
-        /// command for a different one - cheaper in sockets, and the reason the v3 path needed a preamble
-        /// mechanism at all.
-        /// <para>
-        /// This is the honest trade for now: <c>SELECT</c> is sticky connection state, so multiplexing
-        /// databases over one connection means every such command must be written as a contiguous pair,
-        /// which is the capability section 7s recorded as unreachable. A connection each is correct today
-        /// and costs a socket per database actually used - and databases are rare, discouraged in cluster,
-        /// and usually one. Revisit when the preamble lands; the write slot from 7t is already the
-        /// primitive the pair-write needs.
-        /// </para>
-        /// <para>
-        /// It replaced something far worse: before this, every database resolved to the SAME connection and
-        /// silently read and wrote the handshake's database. See section 7x.
-        /// </para>
-        /// </remarks>
         private RespMultiplexerExecutor Rebind(int database) => new(
             _topology,
             (slot, command, flags) => ForSlot(database, slot, command, flags),
@@ -240,40 +160,6 @@ namespace StackExchange.Redis
             Rebind = Rebind,
         };
 
-        /// <summary>
-        /// Which endpoint owns a slot, according to the multiplexer's own topology.
-        /// </summary>
-        /// <remarks>
-        /// <b>Borrowed, not reimplemented.</b> <c>ServerSelectionStrategy</c> already maintains the slot
-        /// map from <c>CLUSTER NODES</c>, keeps it fresh across reshards, and knows about replica
-        /// preference and unreachable nodes. A second map maintained by the spike would be a second thing
-        /// to get wrong, and would not make the send path any more or less correct.
-        /// </remarks>
-        /// <remarks>
-        /// The command and flags travel because <c>Select</c> needs them: primary/replica preference is
-        /// part of choosing a node, not a separate step, and <c>ServerSelectionStrategy</c> already knows
-        /// which endpoints are replicas and which are reachable.
-        /// </remarks>
-        /// <summary>The executor for a keyed command, from this core's own slot map where it has one.</summary>
-        /// <remarks>
-        /// <b>Our map first, the selector only as a fallback.</b> That selector's map is a
-        /// <c>ServerEndPoint[]</c>, and while both cores existed it was filled from a <c>CLUSTER NODES</c>
-        /// the v3 core issued during its auto-configure - so consulting it is what made this core unable to
-        /// route until the other one had connected, the single fact behind every two-core symptom in
-        /// section 9a. The handshake fills a map of our own from <c>CLUSTER SLOTS</c> on the connection it
-        /// just brought up, and publishes the same reply into the selector's (see <c>Publish</c>).
-        /// <para>
-        /// Falling back while the map is empty is what makes this safe to adopt before it is finished: a
-        /// deployment whose server will not answer <c>CLUSTER SLOTS</c>, or one still mid-discovery, routes
-        /// exactly as it did before rather than routing wrongly.
-        /// </para>
-        /// <para>
-        /// Replica preference is answered from the map too, because the <c>CLUSTER SLOTS</c> that filled it
-        /// names the replicas of each range - and that pairing is the part no other source has: a server
-        /// being "a replica" says nothing about WHICH slots it replicates. A demand this map cannot satisfy
-        /// still falls through to the selector rather than being quietly served a primary.
-        /// </para>
-        /// </remarks>
         private RespExecutorBase? ForSlot(int database, int slot, RedisCommand command, CommandFlags flags)
             => EndpointForSlot(slot, command, flags) is { } endpoint ? Executor(database, endpoint) : null;
 
