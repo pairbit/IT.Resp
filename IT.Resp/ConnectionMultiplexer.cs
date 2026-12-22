@@ -1468,32 +1468,6 @@ namespace StackExchange.Redis
         /// <summary>
         /// Obtain a configuration API for an individual server.
         /// </summary>
-        /// <param name="host">The host to get a server for.</param>
-        /// <param name="port">The port for <paramref name="host"/> to get a server for.</param>
-        /// <param name="asyncState">The async state to pass into the resulting <see cref="RedisServer"/>.</param>
-        internal RedisServer GetServer(string host, int port, object? asyncState = null) =>
-            GetServer(Format.ParseEndPoint(host, port), asyncState);
-
-        /// <summary>
-        /// Obtain a configuration API for an individual server.
-        /// </summary>
-        /// <param name="hostAndPort">The "host:port" string to get a server for.</param>
-        /// <param name="asyncState">The async state to pass into the resulting <see cref="RedisServer"/>.</param>
-        internal RedisServer GetServer(string hostAndPort, object? asyncState = null) =>
-            Format.TryParseEndPoint(hostAndPort, out var ep)
-                ? GetServer(ep, asyncState)
-                : throw new ArgumentException($"The specified host and port could not be parsed: {hostAndPort}", nameof(hostAndPort));
-
-        /// <summary>
-        /// Obtain a configuration API for an individual server.
-        /// </summary>
-        /// <param name="host">The host to get a server for.</param>
-        /// <param name="port">The port for <paramref name="host"/> to get a server for.</param>
-        internal RedisServer GetServer(IPAddress host, int port) => GetServer(new IPEndPoint(host, port));
-
-        /// <summary>
-        /// Obtain a configuration API for an individual server.
-        /// </summary>
         /// <param name="endpoint">The endpoint to get a server for.</param>
         /// <param name="asyncState">The async state to pass into the resulting <see cref="RedisServer"/>.</param>
         internal RedisServer GetServer(EndPoint? endpoint, object? asyncState = null)
@@ -1514,34 +1488,6 @@ namespace StackExchange.Redis
                 throw new NotSupportedException($"The server API is not available via {RawConfig.Proxy}");
             }
             return TryResolveServerEndPoint(endpoint ?? throw new ArgumentNullException(nameof(endpoint))) ?? throw new ArgumentException("The specified endpoint is not defined", nameof(endpoint));
-        }
-
-        /// <inheritdoc cref="IConnectionMultiplexer.GetServer(RedisKey, object, CommandFlags)"/>
-#pragma warning disable RS0026
-        internal RedisServer GetServer(RedisKey key, object? asyncState = null, CommandFlags flags = CommandFlags.None)
-#pragma warning restore RS0026
-        {
-            // We'll spoof the GET command for this; we're not supporting ad-hoc access to the pub/sub channel, because: bad things.
-            // Any read-only-replica vs writable-primary concerns should be managed by the caller via "flags"; the default is PreferPrimary.
-            // Note that ServerSelectionStrategy treats "null" (default) keys as NoSlot, aka Any.
-            return (SelectServer(RedisCommand.GET, flags, key) ?? Throw()).GetRedisServer(asyncState);
-
-            [DoesNotReturn]
-            static ServerEndPoint Throw() => throw new InvalidOperationException("It was not possible to resolve a connection to the server owning the specified key");
-        }
-
-        /// <summary>
-        /// Obtain configuration APIs for all servers in this multiplexer.
-        /// </summary>
-        internal RedisServer[] GetServers()
-        {
-            var snapshot = GetServerSnapshot();
-            var result = new RedisServer[snapshot.Length];
-            for (var i = 0; i < snapshot.Length; i++)
-            {
-                result[i] = snapshot[i].GetRedisServer(null);
-            }
-            return result;
         }
 
         /// <summary>
